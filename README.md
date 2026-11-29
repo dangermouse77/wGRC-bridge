@@ -719,11 +719,11 @@ to try transfers, withdrawals, and other test integrations. Each claim
 dispenses a configured amount between 1 and 10 wGRC. Each wallet address
 can make one successful claim per rolling 24-hour period.
 
-- [ ] **Implement the faucet program.** Fund a program-controlled token vault
+- [x] **Implement the faucet program.** Fund a program-controlled token vault
   with existing Devnet wGRC. A claim transfers tokens from the vault to the
   signing wallet's associated token account. The faucet uses existing supply
   and requires no bridge mint authority or Gridcoin reserve access.
-- [ ] **Enforce the claim interval on-chain.** Store the last successful claim
+- [x] **Enforce the claim interval on-chain.** Store the last successful claim
   in a program-derived account keyed by wallet address. Use Solana's clock
   to check eligibility. Update the record and transfer tokens atomically so
   concurrent submissions can only claim once and failed claims leave the
@@ -739,6 +739,21 @@ can make one successful claim per rolling 24-hour period.
   and an insufficient vault balance leaves the claim record unchanged.
   Confirm each successful claim decreases the vault balance and increases
   the recipient balance by the same amount, with total wGRC supply unchanged.
+
+The faucet is a separate Anchor program in `programs/wgrc-faucet/`. Before
+deploying, set its program ID to the faucet deployment keypair's public key
+in `declare_id!` and update the faucet entries in `Anchor.toml`. The checked-in
+ID is a development placeholder. The faucet accepts the existing Devnet wGRC
+mint at `4cwiLPuXXsYqsWJCWi31HYSJVWpGMj7YySxAj3HTgF8S`.
+
+The faucet deployment's upgrade authority calls `initialize` with the initial
+claim amount in base units (100,000,000 per wGRC). Initialization creates the
+faucet configuration PDA (seed `faucet`) and ensures it has an associated
+token account for wGRC. Fund that vault with a normal wGRC transfer. The
+initializing authority can call `set_claim_amount` to change future claims.
+Each claimant signs `claim`, which creates their associated token account
+and claim record when needed. The record uses seeds `claim` and the wallet
+public key.
 
 ### Phase 7 — Production Readiness
 

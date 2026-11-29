@@ -161,7 +161,10 @@ inspection prompts for the RPC password if needed and adds, for example,
 `Locked in pending deposits: 77 GRC`. It totals unspent valid bridge deposit
 outputs with no matching finalized Solana receipt, including unconfirmed
 outputs visible to that wallet. Ordinary reserve funding, minted deposits,
-and change are excluded. “Locked” here means held at the reserve awaiting
+and change are excluded. The line shows confirmation progress for the
+unminted deposit with the most active-chain confirmations. The Devnet
+default is six. Set `WGRC_MIN_CONFIRMATIONS` to the same value as your
+relayer if it uses a different threshold. "Locked" here means held at the reserve awaiting
 minting, not a Gridcoin script-level lock. Spent deposit outputs and deposits
 not visible to the wallet are outside this figure, so it is not a complete
 audit of unpaid obligations. The cross-chain reads are observational, not an

@@ -1,6 +1,8 @@
 const { Program } = require("@anchor-lang/core");
 const { unpackMint } = require("@solana/spl-token");
 const { Connection, PublicKey } = require("@solana/web3.js");
+const { readFileSync } = require("node:fs");
+const { resolve } = require("node:path");
 
 function formatAmount(amount, decimals) {
   const scale = 10n ** BigInt(decimals);
@@ -19,7 +21,6 @@ async function main() {
   if (includePayouts) {
     const { promisify } = require("node:util");
     const { execFile } = require("node:child_process");
-    const { resolve } = require("node:path");
     const { stdout } = await promisify(execFile)(
       process.env.WGRC_RELAYER_BIN || resolve("target/release/wgrc-relayer"), ["payout-records"],
       { timeout: 45000, maxBuffer: 4 * 1024 * 1024 },
@@ -91,9 +92,17 @@ async function main() {
     reserveTotal = await require("./reserve-balance.cjs").reserveBalance(
       reserve.rpc, reserve, require("./gridcoin-deposit.cjs").baseUnits,
     );
-    if (includePending) pending = await require("./pending-deposits.cjs").pendingDeposits(
-      reserve.rpc, reserve, receipts, deposit, InvalidDeposit,
-    );
+    if (includePending) {
+      const minimum = process.env.WGRC_MIN_CONFIRMATIONS
+        ?? readFileSync(resolve(__dirname, "../relayer/gridcoin-min-confirmations.txt"), "utf8").trim();
+      if (!/^\d+$/.test(minimum) || !Number.isSafeInteger(Number(minimum)) || Number(minimum) < 1) {
+        throw new Error("WGRC_MIN_CONFIRMATIONS must be a positive integer.");
+      }
+      pending = await require("./pending-deposits.cjs").pendingDeposits(
+        reserve.rpc, reserve, receipts, deposit, InvalidDeposit,
+      );
+      pending.minimum = Number(minimum);
+    }
     if (includePayouts) {
       const { findPayout, validateOutputs } = require("../relayer/redeem-devnet.cjs");
       const tip = await reserve.rpc("getbestblockhash");
@@ -126,10 +135,17 @@ async function main() {
     console.log(`GRC reserve balance (at least 1 confirmation): ${formatAmount(reserveTotal, 8)} GRC`);
     console.log(`Coverage (outstanding wGRC vs reserve): ${require("./reserve-balance.cjs").coverageLabel(reserveTotal, supply, decimals)}`);
   }
-  console.log(pending
-    ? `Locked in pending deposits: ${formatAmount(pending.total, 8)} GRC (${pending.total} base units; ${pending.count} unspent deposits)`
-    : "Locked in pending deposits: not checked (use --pending-deposits with reserve-wallet RPC)");
-  if (pending) console.log(`Gridcoin snapshot tip: ${pending.tip}; includes unconfirmed deposits visible to the wallet.`);
+  if (pending) {
+    const deposits = pending.count === 1 ? "deposit" : "deposits";
+    const progress = pending.mostConfirmations === null
+      ? `required: ${pending.minimum} confirmations`
+      : `most-confirmed deposit: ${pending.mostConfirmations} of ${pending.minimum} confirmations`;
+    console.log(`Locked in pending deposits: ${formatAmount(pending.total, 8)} GRC `
+      + `(${pending.total} base units; ${pending.count} unspent ${deposits}; ${progress})`);
+    console.log(`Gridcoin snapshot tip: ${pending.tip}; includes unconfirmed deposits visible to the wallet.`);
+  } else {
+    console.log("Locked in pending deposits: not checked (use --pending-deposits with reserve-wallet RPC)");
+  }
   console.log(`Locked in pending withdrawals: ${formatAmount(locked, decimals)} wGRC (${locked} base units)`);
   console.log(payouts
     ? `GRC payouts awaiting confirmation: ${formatAmount(payouts.total, 8)} GRC (${payouts.count} ${payouts.count === 1 ? "payout" : "payouts"}; ${payouts.confirmations.length ? payouts.confirmations.map((n) => `${n} of ${payouts.minimum}`).join(", ") : `required: ${payouts.minimum}`} confirmations)`

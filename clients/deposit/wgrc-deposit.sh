@@ -6,7 +6,10 @@ umask 077
 genesis=00006e037d7b84104208ecf2a8638d23149d712ea810da604ee2f2cb39bae713
 alphabet=123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz
 max_u64=18446744073709551615
-reserve=${WGRC_TESTNET_RESERVE_ADDRESS:-}
+reserve=mxaRNFnUR9FwxS1Zp2EeWjwpAJ95g1wdgz
+export GRC_CLI="gridcointestnetd"
+export GRC_CONF="$HOME/.GridcoinResearch/testnet/gridcoinresearch.conf"
+
 cli=( "${GRC_CLI:-gridcoinresearchd}" -testnet )
 if [[ -n ${GRC_CONF:-} ]]; then cli+=( "-conf=$GRC_CONF" ); fi
 

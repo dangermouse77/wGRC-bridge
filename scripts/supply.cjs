@@ -128,7 +128,7 @@ async function main() {
     ["Circulating (minted - burned)", supply],
     ["Supply outside pending escrow", supply - locked],
   ]) {
-    console.log(`${label}: ${formatAmount(amount, decimals)} wGRC (${amount} base units)`);
+    console.log(`${label}: ${formatAmount(amount, decimals)} wGRC`);
   }
   console.log(`Finalized slots: bridge records ${snapshot.context.slot}, mint ${after.context.slot}`);
   if (reserveTotal !== undefined) {
@@ -141,12 +141,12 @@ async function main() {
       ? `required: ${pending.minimum} confirmations`
       : `most-confirmed deposit: ${pending.mostConfirmations} of ${pending.minimum} confirmations`;
     console.log(`Locked in pending deposits: ${formatAmount(pending.total, 8)} GRC `
-      + `(${pending.total} base units; ${pending.count} unspent ${deposits}; ${progress})`);
+      + `(${pending.count} unspent ${deposits}; ${progress})`);
     console.log(`Gridcoin snapshot tip: ${pending.tip}; includes unconfirmed deposits visible to the wallet.`);
   } else {
     console.log("Locked in pending deposits: not checked (use --pending-deposits with reserve-wallet RPC)");
   }
-  console.log(`Locked in pending withdrawals: ${formatAmount(locked, decimals)} wGRC (${locked} base units)`);
+  console.log(`Locked in pending withdrawals: ${formatAmount(locked, decimals)} wGRC`);
   console.log(payouts
     ? `GRC payouts awaiting confirmation: ${formatAmount(payouts.total, 8)} GRC (${payouts.count} ${payouts.count === 1 ? "payout" : "payouts"}; ${payouts.confirmations.length ? payouts.confirmations.map((n) => `${n} of ${payouts.minimum}`).join(", ") : `required: ${payouts.minimum}`} confirmations)`
     : "GRC payouts awaiting confirmation: not checked (use --pending-payouts)");

@@ -716,7 +716,8 @@ configuration is required for the withdrawal page.
 
 Build a Solana Devnet faucet so anyone with a Solana wallet can claim wGRC
 to try transfers, withdrawals, and other test integrations. Each claim
-dispenses a configured amount between 1 and 10 wGRC. Each wallet address
+draws a whole-token reward uniformly from 1 through the configured maximum.
+Each wallet address
 can make one successful claim per rolling 24-hour period.
 
 - [x] **Implement the faucet program.** Fund a program-controlled token vault
@@ -729,7 +730,7 @@ can make one successful claim per rolling 24-hour period.
   concurrent submissions can only claim once and failed claims leave the
   wallet eligible. The limit applies per wallet address.
 - [ ] **Publish a GitHub Pages claim page.** Let users connect Phantom, see
-  the claim amount and their next eligible claim time, and approve the
+  the reward range and their next eligible claim time, and approve the
   transaction in their wallet. Show the transaction signature after
   confirmation and explain when the vault lacks funds. Claimants need
   Devnet SOL for transaction fees and any new account rent.
@@ -747,13 +748,30 @@ ID is a development placeholder. The faucet accepts the existing Devnet wGRC
 mint at `4cwiLPuXXsYqsWJCWi31HYSJVWpGMj7YySxAj3HTgF8S`.
 
 The faucet deployment's upgrade authority calls `initialize` with the initial
-claim amount in base units (100,000,000 per wGRC). Initialization creates the
+claim maximum in base units (100,000,000 per wGRC). Initialization creates the
 faucet configuration PDA (seed `faucet`) and ensures it has an associated
 token account for wGRC. Fund that vault with a normal wGRC transfer. The
-initializing authority can call `set_claim_amount` to change future claims.
+initializing authority can call `set_claim_amount` to change the maximum for future claims.
 Each claimant signs `claim`, which creates their associated token account
 and claim record when needed. The record uses seeds `claim` and the wallet
 public key.
+
+After upgrading the existing Devnet faucet with `anchor program deploy
+--program-name wgrc_faucet --provider.cluster devnet`, configure the range
+to 1–30 wGRC with the faucet authority wallet:
+
+```bash
+ANCHOR_PROVIDER_URL=https://api.devnet.solana.com \
+ANCHOR_WALLET="$HOME/.config/solana/devnet.json" \
+  node scripts/set-faucet-max.cjs 30
+```
+
+Keep at least the maximum reward in the vault so every outcome can be paid.
+The draw uses recent Solana slot hashes and rejection sampling to avoid
+modulo bias. Slot hashes are public, so users can simulate claims or time
+submissions. This randomness is intended for the Devnet faucet.
+Existing vault and cooldown accounts carry over. Claim clients must supply
+the SlotHashes sysvar using the upgraded IDL.
 
 ### Phase 7 — Production Readiness
 

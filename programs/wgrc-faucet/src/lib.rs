@@ -1,6 +1,8 @@
 use anchor_lang::prelude::*;
 use anchor_spl::associated_token::AssociatedToken;
 use anchor_spl::token::{self, Mint, Token, TokenAccount, TransferChecked};
+use solana_sdk_ids::sysvar::slot_hashes;
+use solana_sha256_hasher::hashv;
 
 // Run anchor keys sync with the intended deployment keypair before building.
 declare_id!("3pFGVpHnoktMm9Fjqb1Dofg7iV5SFnn6VZVZYbZftYFa");
@@ -18,7 +20,7 @@ const CLAIM_INTERVAL_SECONDS: i64 = 24 * 60 * 60;
 pub mod wgrc_faucet {
     use super::*;
 
-    /// Initialize with a claim amount expressed in wGRC base units.
+    /// Initialize with the upper claim bound expressed in wGRC base units.
     pub fn initialize(ctx: Context<Initialize>, claim_amount: u64) -> Result<()> {
         validate_claim_amount(claim_amount)?;
         ctx.accounts.faucet.set_inner(Faucet {
@@ -28,7 +30,7 @@ pub mod wgrc_faucet {
         Ok(())
     }
 
-    /// Change the amount for future claims without resetting cooldowns.
+    /// Change the upper claim bound for future claims without resetting cooldowns.
     pub fn set_claim_amount(ctx: Context<SetClaimAmount>, claim_amount: u64) -> Result<()> {
         validate_claim_amount(claim_amount)?;
         ctx.accounts.faucet.claim_amount = claim_amount;
@@ -45,8 +47,16 @@ pub mod wgrc_faucet {
             );
         }
 
-        let amount = ctx.accounts.faucet.claim_amount;
-        require!(ctx.accounts.vault.amount >= amount, FaucetError::InsufficientVaultFunds);
+        let maximum_base_units = ctx.accounts.faucet.claim_amount;
+        validate_claim_amount(maximum_base_units)?;
+        let maximum = maximum_base_units / ONE_WGRC;
+        // Require enough for every outcome so a low vault balance cannot bias claims.
+        require!(
+            ctx.accounts.vault.amount >= maximum_base_units,
+            FaucetError::InsufficientVaultFunds
+        );
+        let claimant = ctx.accounts.claimant.key();
+        let amount = draw_claim_amount(&ctx.accounts.recent_slot_hashes, &claimant, maximum)?;
         let faucet_seeds: &[&[u8]] = &[b"faucet", &[ctx.bumps.faucet]];
         token::transfer_checked(
             CpiContext::new(
@@ -69,10 +79,35 @@ pub mod wgrc_faucet {
 
 fn validate_claim_amount(amount: u64) -> Result<()> {
     require!(
-        (ONE_WGRC..=10 * ONE_WGRC).contains(&amount),
+        amount >= ONE_WGRC && amount % ONE_WGRC == 0,
         FaucetError::InvalidClaimAmount
     );
     Ok(())
+}
+
+fn draw_claim_amount(
+    slot_hashes_account: &UncheckedAccount<'_>,
+    claimant: &Pubkey,
+    maximum: u64,
+) -> Result<u64> {
+    // The SlotHashes sysvar starts with a bincode u64 entry count, then
+    // the newest entry's u64 slot and 32-byte hash.
+    let data = slot_hashes_account.try_borrow_data()?;
+    let Some(entry) = data.get(8..48).filter(|_| data[..8] != [0; 8]) else {
+        return err!(FaucetError::RandomnessUnavailable);
+    };
+    // Reject the extra values that would make some modulo outcomes more likely.
+    let cutoff = maximum.wrapping_neg() % maximum;
+    for counter in 0u8..8 {
+        let digest = hashv(&[b"wgrc-faucet-claim-v1", entry, claimant.as_ref(), &[counter]]).to_bytes();
+        let mut sample = [0; 8];
+        sample.copy_from_slice(&digest[..8]);
+        let value = u64::from_le_bytes(sample);
+        if value >= cutoff {
+            return Ok((value % maximum + 1) * ONE_WGRC);
+        }
+    }
+    err!(FaucetError::RandomnessUnavailable)
 }
 
 #[derive(Accounts)]
@@ -144,12 +179,16 @@ pub struct Claim<'info> {
     pub token_program: Program<'info, Token>,
     pub associated_token_program: Program<'info, AssociatedToken>,
     pub system_program: Program<'info, System>,
+    /// CHECK: The address constraint selects the runtime's SlotHashes sysvar.
+    #[account(address = slot_hashes::ID)]
+    pub recent_slot_hashes: UncheckedAccount<'info>,
 }
 
 #[account]
 #[derive(InitSpace)]
 pub struct Faucet {
     pub authority: Pubkey,
+    /// Maximum claim in base units. Retains the deployed account field and layout.
     pub claim_amount: u64,
 }
 
@@ -163,10 +202,12 @@ pub struct ClaimRecord {
 pub enum FaucetError {
     #[msg("Only the faucet authority may perform this action.")]
     Unauthorized,
-    #[msg("The claim amount must be between 1 and 10 wGRC.")]
+    #[msg("The claim maximum must be a positive whole number of wGRC.")]
     InvalidClaimAmount,
     #[msg("This wallet must wait 24 hours after its previous claim.")]
     ClaimTooSoon,
     #[msg("The faucet vault does not have enough wGRC for this claim.")]
     InsufficientVaultFunds,
+    #[msg("A reward could not be drawn from recent slot hashes. Retry the claim.")]
+    RandomnessUnavailable,
 }

@@ -3,7 +3,7 @@ use anchor_spl::associated_token::AssociatedToken;
 use anchor_spl::token::{self, Mint, Token, TokenAccount, TransferChecked};
 
 // Run anchor keys sync with the intended deployment keypair before building.
-declare_id!("DryVkHfCjdGxqbbtoWL62D26HAtdc1iuMi7vhoN29kJ9");
+declare_id!("3pFGVpHnoktMm9Fjqb1Dofg7iV5SFnn6VZVZYbZftYFa");
 
 // Devnet wGRC mint: 4cwiLPuXXsYqsWJCWi31HYSJVWpGMj7YySxAj3HTgF8S.
 const WGRC_MINT: Pubkey = Pubkey::new_from_array([

@@ -9,8 +9,7 @@ async function pendingDeposits(rpc, reserve, receipts, decode, InvalidDeposit) {
   const seen = new Set();
   const sources = new Map();
   let total = 0n;
-  let count = 0;
-  let mostConfirmations = null;
+  const confirmationCounts = [];
   for (const output of outputs) {
     if (output.scriptPubKey !== reserve.script) continue;
     const key = `${output.txid}:${output.vout}`;
@@ -35,13 +34,12 @@ async function pendingDeposits(rpc, reserve, receipts, decode, InvalidDeposit) {
       continue;
     }
     total += BigInt(deposit.amountBaseUnits);
-    count++;
     assert.ok(Number.isSafeInteger(confirmations),
       `Deposit ${output.txid} has invalid confirmations.`);
-    mostConfirmations = Math.max(mostConfirmations ?? 0, confirmations);
+    confirmationCounts.push(confirmations);
   }
   assert.equal(await rpc("getbestblockhash"), tip, "Gridcoin tip changed during pending deposit inspection. Retry.");
-  return { total, count, tip, mostConfirmations };
+  return { total, count: confirmationCounts.length, tip, confirmations: confirmationCounts };
 }
 
 module.exports = { pendingDeposits };

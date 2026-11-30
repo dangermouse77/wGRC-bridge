@@ -23,9 +23,9 @@ function rpcFor(txs = transactions) {
 test("counts unconfirmed pending deposits, excludes minted deposits and ordinary funding", async () => {
   const receipts = new Map([["two", { amount: "100000000", recipient: "bob" }]]);
   assert.deepEqual(await pendingDeposits(rpcFor(), reserve, receipts, decode, InvalidDeposit),
-    { total: 7700000000n, count: 1, tip: "tip", mostConfirmations: 0 });
+    { total: 7700000000n, count: 1, tip: "tip", confirmations: [0] });
 });
-test("reports the highest confirmation count among unminted deposits", async () => {
+test("reports the confirmation count for each unminted deposit", async () => {
   const txs = { ...transactions, later: {
     txid: "later", confirmations: 8,
     deposit: { depositId: "three", vout: 0, amountBaseUnits: "100000000", recipient: "alice" },
@@ -33,14 +33,14 @@ test("reports the highest confirmation count among unminted deposits", async () 
   const receipts = new Map([["two", { amount: "100000000", recipient: "bob" }]]);
   const result = await pendingDeposits(rpcFor(txs), reserve, receipts, decode, InvalidDeposit);
   assert.equal(result.count, 2);
-  assert.equal(result.mostConfirmations, 8);
+  assert.deepEqual(result.confirmations, [0, 8]);
 });
 test("mint finalization removes an unspent deposit from the pending total", async () => {
   const tx = transactions.first;
   const receipts = new Map([["one", { amount: tx.deposit.amountBaseUnits, recipient: "alice" }]]);
   const result = await pendingDeposits(rpcFor({ first: tx }), reserve, receipts, decode, InvalidDeposit);
   assert.equal(result.total, 0n);
-  assert.equal(result.mostConfirmations, null);
+  assert.deepEqual(result.confirmations, []);
 });
 test("wrong wallet, lookup errors, and inconsistent receipts fail rather than report zero", async () => {
   await assert.rejects(pendingDeposits(rpcFor(), { ...reserve, address: { ismine: false } }, new Map(), decode, InvalidDeposit), /reserve wallet/);

@@ -137,9 +137,9 @@ async function main() {
   }
   if (pending) {
     const deposits = pending.count === 1 ? "deposit" : "deposits";
-    const progress = pending.mostConfirmations === null
-      ? `required: ${pending.minimum} confirmations`
-      : `most-confirmed deposit: ${pending.mostConfirmations} of ${pending.minimum} confirmations`;
+    const progress = pending.confirmations.length
+      ? `${pending.confirmations.map((n) => `${n} of ${pending.minimum}`).join(", ")} confirmations`
+      : `required: ${pending.minimum} confirmations`;
     console.log(`Locked in pending deposits: ${formatAmount(pending.total, 8)} GRC `
       + `(${pending.count} unspent ${deposits}; ${progress})`);
     console.log(`Gridcoin snapshot tip: ${pending.tip}; includes unconfirmed deposits visible to the wallet.`);

@@ -1,5 +1,0 @@
-Gridcoin RPC password: 
-Saved withdrawal request: /home/dm/solana-projects/wGRC-bridge/withdrawals/DKddkbEdiXLaw5cmxo61Li7MmrQmomDzMaBrnV8ivErr.json
-Withdrawal address: DKddkbEdiXLaw5cmxo61Li7MmrQmomDzMaBrnV8ivErr
-For an uncertain submission, retry the same amount and destination with --nonce 8017816602730569632.
-{"withdrawalAddress":"DKddkbEdiXLaw5cmxo61Li7MmrQmomDzMaBrnV8ivErr","owner":"FWakmcaVqecEfFbxJKang1KoTp6A6JMJ1LSVygLx1JQC","nonce":"8017816602730569632","amountBaseUnits":"100000000","gridcoinAddress":"mjdQ1AZnsTyc4HXu99doHzNEHnJJ4PC3gh","status":"pending","signature":"4UBgEsigvE21cvtmpkUPKnbWktfDiKzQ1jTViFxYvW1v21XubWuj7fViG6NBhu4v9zvbdtN9pkA5NUgHy5kkf6Da"}

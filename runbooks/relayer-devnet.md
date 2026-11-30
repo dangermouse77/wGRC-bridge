@@ -231,7 +231,7 @@ threshold. Rerun the same command with the same withdrawal address to
 advance it. It reuses the saved transaction across restarts and performs
 the escrow burn after the Gridcoin payout confirms.
 
-Keep one unfinished payout per reserve. Coordinate any settlement or
+Each unfinished payout reserves its own inputs. Coordinate any settlement or
 cancellation through the operator managing this payout. If the signed
 transaction cannot confirm, keep its database record and reconcile it
 before considering a replacement or refund. A broadcast timeout, RPC

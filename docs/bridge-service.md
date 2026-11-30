@@ -3,7 +3,7 @@
 This initial Phase 4 service uses Gridcoin Testnet and Solana Devnet. It does
 not deploy or upgrade the smart contract. Run all commands from the repository
 root. Stop older workers before switching to this service and apply migrations
-001 through 005 in order (only those not already applied).
+001 through 007 in order (only those not already applied).
 
 ## Build and run
 
@@ -43,8 +43,7 @@ For example, `WGRC_GRIDCOIN_BATCH_SIZE=20 bash bin/wgrc serve 3339204
 --enable-payouts` uses 20-block batches. Standalone `watch-gridcoin` retains
 its full catch-up behavior unless given `--max-blocks N`; with `--once` it
 returns after that batch and its mint attempts. Rebuild the relayer before
-restarting the updated service. No database migration or checkpoint reset is
-needed.
+restarting the updated service.
 
 New payouts remain disabled by default. For a deliberate Devnet queue test:
 
@@ -53,10 +52,12 @@ bash bin/wgrc serve 3339204 --once --enable-payouts
 ```
 
 This authorizes processing pending withdrawals, not merely scanning them.
-The queue attempts at most one withdrawal per cycle, oldest observed first,
-and resumes an existing unfinished payout before starting another. It excludes
-cancellation intents and previously prepared payouts. The existing payout
-lock and one-open-payout constraint remain authoritative. A failing oldest
+The queue attempts up to 20 withdrawals per cycle, oldest observed first.
+It saves each signed payout and its unique input outpoints together before
+broadcast. Other withdrawals can spend distinct eligible inputs while earlier
+payouts confirm. Recovery checks every unfinished payout on each pass. A payout
+prepared before migration 007 must settle before new payouts can start.
+The queue excludes cancellation intents and previously prepared payouts. A failing oldest
 withdrawal can hold up the queue; inspect the error and resolve it rather than
 deleting records. Failed discovery or recovery skips new payout initiation for
 that cycle. Reconciliation is an advisory report, not an automatic solvency

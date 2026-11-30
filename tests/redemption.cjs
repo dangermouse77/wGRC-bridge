@@ -132,7 +132,8 @@ test("prepares an exact payout using a bare public-key reserve input and P2PKH r
         assert.fail(`Unexpected payout RPC ${method}`);
     }
   };
-  assert.deepEqual(await preparePayout(rpc, reserve, destination, 10, 100000001n, 100000n), payout);
+  assert.deepEqual(await preparePayout(rpc, reserve, destination, 10, 100000001n, 100000n),
+    { ...payout, outpoints: [`${input.txid}:2`] });
 });
 
 const reserve = { address: { address: "reserve" }, script: "51" };
@@ -172,7 +173,18 @@ function selectionRpc(inputs, expectedInput, { lookupError = false, malformed = 
 
 test("payout skips undiscovered or pending deposits and uses separate reserve funding", async () => {
   const rpc = selectionRpc([depositInput, fundingInput], fundingInput);
-  assert.deepEqual(await preparePayout(rpc, reserve, destination, 10, 100000000n, 100000n, []), payout);
+  assert.deepEqual(await preparePayout(rpc, reserve, destination, 10, 100000000n, 100000n, []),
+    { ...payout, outpoints: [`${fundingInput.txid}:0`] });
+});
+
+test("a second payout skips a signed payout's input even while the wallet still lists it", async () => {
+  const first = await preparePayout(selectionRpc([depositInput], depositInput), reserve, destination,
+    10, 100000000n, 100000n, [depositOutpoint]);
+  const second = await preparePayout(selectionRpc([depositInput, fundingInput], fundingInput), reserve,
+    destination, 10, 100000000n, 100000n, [depositOutpoint], first.outpoints);
+  assert.deepEqual(second.outpoints, [`${fundingInput.txid}:0`]);
+  await assert.rejects(preparePayout(selectionRpc([depositInput]), reserve, destination,
+    10, 100000000n, 100000n, [depositOutpoint], first.outpoints), /insufficient eligible GRC/);
 });
 
 test("only the exact finalized deposit outpoint becomes eligible", async () => {
@@ -181,7 +193,7 @@ test("only the exact finalized deposit outpoint becomes eligible", async () => {
       10, 100000000n, 100000n, minted), /unminted deposit\/data outputs are protected/);
   }
   assert.deepEqual(await preparePayout(selectionRpc([depositInput], depositInput), reserve, destination,
-    10, 100000000n, 100000n, [depositOutpoint]), payout);
+    10, 100000000n, 100000n, [depositOutpoint]), { ...payout, outpoints: [depositOutpoint] });
 });
 
 test("a mint finishing during preparation only releases its input on the next attempt", async () => {
@@ -194,7 +206,7 @@ test("a mint finishing during preparation only releases its input on the next at
   await assert.rejects(preparePayout(concurrentRpc, reserve, destination,
     10, 100000000n, 100000n, finalized), /unminted deposit\/data outputs are protected/);
   assert.deepEqual(await preparePayout(rpc, reserve, destination,
-    10, 100000000n, 100000n, finalized), payout);
+    10, 100000000n, 100000n, finalized), { ...payout, outpoints: [depositOutpoint] });
 });
 
 test("unknown data outputs stay protected and source lookup failures stop preparation", async () => {

@@ -13,6 +13,13 @@ struct Payout {
     signed_hex: String,
 }
 
+#[derive(Deserialize)]
+struct PreparedPayout {
+    #[serde(flatten)]
+    payout: Payout,
+    outpoints: Vec<String>,
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct Request<'a> {
@@ -26,6 +33,7 @@ struct Request<'a> {
     payout: Option<Payout>,
     payout_block_hash: Option<String>,
     minted_outpoints: Vec<String>,
+    reserved_outpoints: Vec<String>,
 }
 
 #[derive(Deserialize)]
@@ -48,19 +56,14 @@ pub fn process(
 }
 
 pub fn process_queue(db: &mut Client, reserve: &str, minimum: &str, mint: &str) -> Result<()> {
-    // Existing payouts take priority. Final checks and preparation are serialized
-    // inside process_payout, including when another worker selected this row.
-    if recover_open_payout(db, reserve, minimum, mint)? {
-        return Ok(());
-    }
-    let row = db.query_opt(
+    let rows = db.query(
         "SELECT w.withdrawal_address FROM wgrc.solana_withdrawals w
          WHERE w.status = 'pending'
            AND NOT EXISTS (SELECT 1 FROM wgrc.redemption_payouts p WHERE p.withdrawal_address = w.withdrawal_address)
            AND NOT EXISTS (SELECT 1 FROM wgrc.redemption_cancellations c WHERE c.withdrawal_address = w.withdrawal_address)
-         ORDER BY w.first_observed_slot, w.withdrawal_address LIMIT 1", &[],
+         ORDER BY w.first_observed_slot, w.withdrawal_address LIMIT 20", &[],
     )?;
-    if let Some(row) = row {
+    for row in rows {
         process(db, reserve, minimum, mint, row.get(0))?;
     }
     Ok(())
@@ -101,7 +104,7 @@ pub fn cancel(db: &mut Client, reserve: &str, minimum: &str, mint: &str, address
     let request = Request {
         address, owner: row.get(0), nonce: row.get(1), amount_base_units: row.get(2),
         gridcoin_address: row.get(3), mint, fee_base_units: None, payout: None,
-        payout_block_hash: None, minted_outpoints: Vec::new(),
+        payout_block_hash: None, minted_outpoints: Vec::new(), reserved_outpoints: Vec::new(),
     };
     transaction.execute(
         "INSERT INTO wgrc.redemption_cancellations (withdrawal_address) VALUES ($1)
@@ -134,7 +137,7 @@ pub fn recover(
 ) -> Result<()> {
     let mut retry_delay = POLL_INTERVAL;
     loop {
-        let result = connect().and_then(|mut db| recover_open_payout(&mut db, reserve, minimum, mint));
+        let result = connect().and_then(|mut db| recover_open_payouts(&mut db, reserve, minimum, mint));
         if once {
             if !result? {
                 eprintln!("No unfinished payout for the configured reserve.");
@@ -155,19 +158,22 @@ pub fn recover(
     }
 }
 
-fn recover_open_payout(db: &mut Client, reserve: &str, minimum: &str, mint: &str) -> Result<bool> {
-    let row = db.query_opt(
+fn recover_open_payouts(db: &mut Client, reserve: &str, minimum: &str, mint: &str) -> Result<bool> {
+    let rows = db.query(
         "SELECT withdrawal_address FROM wgrc.redemption_payouts
-         WHERE reserve_address = $1 AND settled_at IS NULL",
+         WHERE reserve_address = $1 AND settled_at IS NULL ORDER BY prepared_at, withdrawal_address",
         &[&reserve],
     )?;
-    let Some(row) = row else {
-        return Ok(false);
-    };
-    let address: &str = row.get(0);
-    process_payout(db, reserve, minimum, mint, address, false)
-        .map_err(|error| format!("Withdrawal {address}: {error}"))?;
-    Ok(true)
+    let mut failed = false;
+    for row in &rows {
+        let address: &str = row.get(0);
+        if let Err(error) = process_payout(db, reserve, minimum, mint, address, false) {
+            eprintln!("Withdrawal {address}: {error}");
+            failed = true;
+        }
+    }
+    if failed { return Err("Some payouts require retry or review.".into()); }
+    Ok(!rows.is_empty())
 }
 
 fn process_payout(
@@ -205,6 +211,7 @@ fn process_payout(
         payout: None,
         payout_block_hash: None,
         minted_outpoints: Vec::new(),
+        reserved_outpoints: Vec::new(),
     };
 
     match row.get::<_, Option<String>>(5) {
@@ -222,8 +229,10 @@ fn process_payout(
                 return Err("Only pending escrow withdrawals can start a payout.".into());
             }
             if let Some(open) = transaction.query_opt(
-                "SELECT withdrawal_address FROM wgrc.redemption_payouts
-                 WHERE reserve_address = $1 AND settled_at IS NULL",
+                "SELECT p.withdrawal_address FROM wgrc.redemption_payouts p
+                 WHERE reserve_address = $1 AND settled_at IS NULL AND NOT EXISTS
+                 (SELECT 1 FROM wgrc.redemption_inputs i WHERE i.withdrawal_address = p.withdrawal_address)
+                 LIMIT 1",
                 &[&reserve],
             )? {
                 return Err(format!("Resume unfinished payout for {} first.", open.get::<_, &str>(0)).into());
@@ -245,16 +254,28 @@ fn process_payout(
                  WHERE reserve_address = $1 AND finalized_at IS NOT NULL",
                 &[&reserve],
             )?.iter().map(|row| row.get::<_, String>(0)).collect();
-            let payout: Payout = node(
+            request.reserved_outpoints = transaction.query(
+                "SELECT i.outpoint FROM wgrc.redemption_inputs i JOIN wgrc.redemption_payouts p
+                 USING (withdrawal_address) WHERE p.reserve_address = $1 AND p.settled_at IS NULL",
+                &[&reserve],
+            )?.iter().map(|row| row.get(0)).collect();
+            let PreparedPayout { payout, outpoints } = node(
                 "relayer/redeem-devnet.cjs",
                 &["prepare", reserve, minimum, &serde_json::to_string(&request)?],
             )?;
+            if outpoints.is_empty() { return Err("Prepared payout has no inputs.".into()); }
             transaction.execute(
                 "INSERT INTO wgrc.redemption_payouts
                     (withdrawal_address, reserve_address, txid, signed_hex, fee_base_units)
                  VALUES ($1, $2, $3, $4, $5::text::numeric)",
                 &[&address, &reserve, &payout.txid, &payout.signed_hex, &fee],
             )?;
+            for outpoint in outpoints {
+                transaction.execute(
+                    "INSERT INTO wgrc.redemption_inputs (outpoint, withdrawal_address) VALUES ($1, $2)",
+                    &[&outpoint, &address],
+                )?;
+            }
             request.payout = Some(payout);
         }
     }
@@ -262,10 +283,9 @@ fn process_payout(
     transaction.commit()?;
 
     let mut transaction = db.transaction()?;
-    transaction.query_one("SELECT pg_advisory_xact_lock(714033, 1)", &[])?;
     let row = transaction.query_one(
         "SELECT payout_block_hash, settlement_signature
-         FROM wgrc.redemption_payouts WHERE withdrawal_address = $1",
+         FROM wgrc.redemption_payouts WHERE withdrawal_address = $1 FOR UPDATE",
         &[&address],
     )?;
     request.payout_block_hash = row.get(0);

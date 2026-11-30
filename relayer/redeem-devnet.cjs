@@ -26,8 +26,9 @@ function validateOutputs(tx, destinationScript, reserveScript, amount) {
   }
 }
 
-async function preparePayout(rpc, reserve, destination, minimum, amount, fee, mintedOutpoints = []) {
+async function preparePayout(rpc, reserve, destination, minimum, amount, fee, mintedOutpoints = [], reservedOutpoints = []) {
   const minted = new Set(mintedOutpoints);
+  const reserved = new Set(reservedOutpoints);
   const sourceTransactions = new Map();
   const coins = await rpc("listunspent", minimum, 9999999, [reserve.address.address]);
   assert.ok(Array.isArray(coins), "Expected the reserve wallet's unspent outputs.");
@@ -40,6 +41,7 @@ async function preparePayout(rpc, reserve, destination, minimum, amount, fee, mi
     assert.match(coin.txid, HASH);
     assert.ok(Number.isInteger(coin.vout) && coin.vout >= 0 && coin.vout <= 0xffffffff);
     const outpoint = `${coin.txid}:${coin.vout}`;
+    if (reserved.has(outpoint)) continue;
     assert.ok(!selected.has(outpoint), "Duplicate reserve output returned by Gridcoin.");
     selected.add(outpoint);
     // Inspect the chain, not just discovery rows: the watcher may be behind.
@@ -76,7 +78,7 @@ async function preparePayout(rpc, reserve, destination, minimum, amount, fee, mi
   assert.deepEqual(tx.vin.map(({ txid, vout }) => ({ txid, vout })), inputs);
   const paid = tx.vout.reduce((sum, out) => sum + baseUnits(out.value), 0n);
   assert.equal(total - paid, fee, "Signed payout fee differs from the configured fee.");
-  return { txid: tx.txid, signedHex: signed.hex };
+  return { txid: tx.txid, signedHex: signed.hex, outpoints: inputs.map(({ txid, vout }) => `${txid}:${vout}`) };
 }
 
 async function findPayout(rpc, txid) {
@@ -214,7 +216,9 @@ async function main() {
     const fee = BigInt(request.feeBaseUnits);
     assert.ok(fee > 0n, "Payout fee must be positive.");
     assert.ok(Array.isArray(request.mintedOutpoints), "Missing finalized deposit input snapshot.");
-    console.log(JSON.stringify(await preparePayout(rpc, reserve, destination, minimum, amount, fee, request.mintedOutpoints)));
+    assert.ok(Array.isArray(request.reservedOutpoints), "Missing reserved payout input snapshot.");
+    console.log(JSON.stringify(await preparePayout(rpc, reserve, destination, minimum, amount, fee,
+      request.mintedOutpoints, request.reservedOutpoints)));
     return;
   }
   const payout = request.payout;

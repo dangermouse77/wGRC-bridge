@@ -19,7 +19,7 @@ Bridge operator commands (compiled Rust relayer required):
   process-deposit TXID
   process-redemption WITHDRAWAL_ADDRESS
   cancel-redemption WITHDRAWAL_ADDRESS
-  process-redemptions        Process at most one queued withdrawal
+  process-redemptions        Process up to 20 queued withdrawals
   recover-redemptions [--once]
   recover-cancellations
   reconcile-reserve

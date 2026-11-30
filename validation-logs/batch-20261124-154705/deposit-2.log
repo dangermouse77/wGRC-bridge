@@ -1,0 +1,11 @@
+Gridcoin RPC password: 
+Saved deposit transaction: /home/dm/solana-projects/wGRC-bridge/deposits/173ad09e9ebd4ec830a16f3ce72ed03f38f4aa7a5e813f2ecba1524725d2ca15.json
+Broadcasting Gridcoin Testnet transaction 173ad09e9ebd4ec830a16f3ce72ed03f38f4aa7a5e813f2ecba1524725d2ca15
+{
+  "txid": "173ad09e9ebd4ec830a16f3ce72ed03f38f4aa7a5e813f2ecba1524725d2ca15",
+  "vout": 1,
+  "depositId": "75ab7bbb121bd8f26c54d28c34f8efd0f21cbcb523de2d7bdcb3b1e2bd22d229",
+  "recipient": "FWakmcaVqecEfFbxJKang1KoTp6A6JMJ1LSVygLx1JQC",
+  "amountBaseUnits": "100000000",
+  "depositFile": "/home/dm/solana-projects/wGRC-bridge/deposits/173ad09e9ebd4ec830a16f3ce72ed03f38f4aa7a5e813f2ecba1524725d2ca15.json"
+}

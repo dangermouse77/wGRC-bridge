@@ -159,7 +159,8 @@ async function main() {
     for (const input of tx.vin) {
       const previous = await findPayout(rpc, input.txid);
       const source = previous?.vout.find((output) => output.n === input.vout);
-      assert.equal(source?.scriptPubKey.hex, reserveScript, "Could not verify a payout input belonged to its reserve.");
+      assert.ok(matchesReserveScript(source?.scriptPubKey?.hex, reserveScript),
+        `Could not verify payout input ${input.txid}:${input.vout} belonged to its reserve.`);
     }
     return true;
   });

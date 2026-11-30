@@ -2,6 +2,7 @@ const assert = require("node:assert/strict");
 const { createHash } = require("node:crypto");
 const { readFileSync } = require("node:fs");
 const { baseUnits, connectTestnet, resolveGridcoinAddress } = require("../scripts/gridcoin-deposit.cjs");
+const { matchesReserveScript } = require("../scripts/reserve-balance.cjs");
 const { decodeWithdrawal, devnetProgram } = require("./scan-solana.cjs");
 const { findPayout, validateOutputs } = require("./redeem-devnet.cjs");
 
@@ -63,7 +64,7 @@ function reserveTotals(outputs, script, minimum) {
   let spendable = 0n;
   for (const output of outputs) {
     assert.equal(typeof output.scriptPubKey, "string", "Missing reserve output script.");
-    if (output.scriptPubKey !== script) continue;
+    if (!matchesReserveScript(output.scriptPubKey, script)) continue;
     assert.match(output.txid, HASH);
     assert.ok(Number.isInteger(output.vout) && output.vout >= 0);
     assert.ok(Number.isSafeInteger(output.confirmations) && output.confirmations >= 1);

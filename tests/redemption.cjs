@@ -97,8 +97,10 @@ test("cancellation refuses settled withdrawals and requires finalized cancellati
   }), "signature");
 });
 
-test("prepares an exact payout using only reserve inputs and reserve change", async () => {
-  const reserve = { address: { address: "reserve" }, script: "51" };
+test("prepares an exact payout using a bare public-key reserve input and P2PKH reserve change", async () => {
+  const reserve = { address: { address: "reserve" },
+    script: "76a914bb21fc32966f3c080c94a65614c2e43cf60e0d0088ac" };
+  const p2pk = "21030348a3936550fa141b3b96a6be5f70c4b989fa00b4709c0c6c20e61336cacc60ac";
   const destination = { address: { address: "destination" }, script: "52" };
   const input = { txid: "12".repeat(32), vout: 2 };
   const rpc = async (method, ...params) => {
@@ -107,7 +109,7 @@ test("prepares an exact payout using only reserve inputs and reserve change", as
         assert.deepEqual(params, [10, 9999999, ["reserve"]]);
         return [
           { ...input, scriptPubKey: "another-script", amount: "5.00000000" },
-          { ...input, scriptPubKey: reserve.script, amount: "2.00000000" },
+          { ...input, scriptPubKey: p2pk, amount: "2.00000000" },
         ];
       case "createrawtransaction":
         assert.deepEqual(params, [[input], { destination: "1.00000001", reserve: "0.99899999" }]);
@@ -115,7 +117,7 @@ test("prepares an exact payout using only reserve inputs and reserve change", as
       case "getrawtransaction":
         assert.deepEqual(params, [input.txid, true]);
         return { txid: input.txid, vout: [
-          { n: input.vout, value: "2.00000000", scriptPubKey: { hex: reserve.script } },
+          { n: input.vout, value: "2.00000000", scriptPubKey: { hex: p2pk } },
         ] };
       case "signrawtransaction":
         assert.deepEqual(params, ["unsigned"]);

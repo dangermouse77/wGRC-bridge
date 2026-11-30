@@ -1,5 +1,6 @@
 const assert = require("node:assert/strict");
 const { baseUnits, connectTestnet, resolveGridcoinAddress } = require("../scripts/gridcoin-deposit.cjs");
+const { matchesReserveScript } = require("../scripts/reserve-balance.cjs");
 
 const HASH = /^[a-f0-9]{64}$/;
 const DEVNET_URL = "https://api.devnet.solana.com";
@@ -35,7 +36,7 @@ async function preparePayout(rpc, reserve, destination, minimum, amount, fee, mi
   let total = 0n;
   for (const coin of coins) {
     if (total >= amount + fee) break;
-    if (coin.spendable === false || coin.scriptPubKey !== reserve.script) continue;
+    if (coin.spendable === false || !matchesReserveScript(coin.scriptPubKey, reserve.script)) continue;
     assert.match(coin.txid, HASH);
     assert.ok(Number.isInteger(coin.vout) && coin.vout >= 0 && coin.vout <= 0xffffffff);
     const outpoint = `${coin.txid}:${coin.vout}`;
@@ -55,7 +56,7 @@ async function preparePayout(rpc, reserve, destination, minimum, amount, fee, mi
     }
     const source = sourceTransactions.get(coin.txid);
     const output = source.vout.find((out) => out.n === coin.vout);
-    assert.equal(output?.scriptPubKey.hex, reserve.script, "Reserve input script mismatch.");
+    assert.equal(output?.scriptPubKey.hex, coin.scriptPubKey, "Reserve input script mismatch.");
     assert.equal(baseUnits(output.value), baseUnits(coin.amount), "Reserve input amount mismatch.");
     if (source.vout.some((out) => out.scriptPubKey.hex.startsWith("6a")) && !minted.has(outpoint)) continue;
     inputs.push({ txid: coin.txid, vout: coin.vout });

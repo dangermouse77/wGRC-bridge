@@ -33,7 +33,10 @@ async function cycle(config, run, stopping = () => false, reconcile = true) {
   if (config.payouts && gridcoin && solana && recovery && cancellations) {
     await step(["process-redemptions"]);
   }
-  if (reconcile) await step(["reconcile-reserve"]);
+  if (reconcile) {
+    await step(["reconcile-reserve"]);
+    await step(["wgrc", "supply", "--pending-deposits", "--pending-payouts"]);
+  }
   return healthy;
 }
 
@@ -51,7 +54,11 @@ async function main(args) {
   process.on("SIGINT", stop);
   const run = (command) => new Promise((done) => {
     console.error(`[bridge] ${command.join(" ")}`);
-    const child = spawn(binary, command, { stdio: ["ignore", "inherit", "inherit"] });
+    const cli = command[0] === "wgrc";
+    const child = spawn(cli ? "bash" : binary, cli ? ["bin/wgrc", ...command.slice(1)] : command, {
+      env: { ...process.env, WGRC_RELAYER_BIN: binary },
+      stdio: ["ignore", "inherit", "inherit"],
+    });
     child.on("error", (error) => { console.error(error.message); done(false); });
     child.on("exit", (code, signal) => {
       if (code !== 0) console.error(`[bridge] command failed (${signal ?? code}); retrying next cycle.`);

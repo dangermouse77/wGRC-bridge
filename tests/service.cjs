@@ -10,6 +10,7 @@ test("service defaults to recovery without initiating new payouts", async () => 
   assert.deepEqual(commands, [
     ["watch-gridcoin", "3339204", "--once", "--mint", "--max-blocks", "50"], ["watch-solana", "--once"],
     ["recover-redemptions", "--once"], ["recover-cancellations"], ["reconcile-reserve"],
+    ["wgrc", "supply", "--pending-deposits", "--pending-payouts"],
   ]);
 });
 
@@ -37,7 +38,7 @@ test("new payout initiation follows successful scans and recovery", async () => 
   await cycle(options(["1", "--enable-payouts"]), async ([command]) => {
     commands.push(command); return true;
   });
-  assert.deepEqual(commands.slice(2), ["recover-redemptions", "recover-cancellations", "process-redemptions", "reconcile-reserve"]);
+  assert.deepEqual(commands.slice(2), ["recover-redemptions", "recover-cancellations", "process-redemptions", "reconcile-reserve", "wgrc"]);
 });
 
 test("each prerequisite failure blocks new payouts while retaining recovery/reporting", async () => {
@@ -69,6 +70,7 @@ test("a later cycle resumes normal processing after a failure", async () => {
   assert.equal(await cycle(config, async ([command]) => { commands.push(command); return true; }, () => false, false), true);
   assert.ok(commands.includes("process-redemptions"));
   assert.ok(!commands.includes("reconcile-reserve"));
+  assert.ok(!commands.includes("wgrc"));
 });
 
 test("service rejects missing heights and unsupported or duplicate flags", () => {

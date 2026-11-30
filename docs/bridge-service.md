@@ -28,8 +28,9 @@ for the Gridcoin RPC password only in an interactive terminal; otherwise set
 
 Omit `--once` for continuous operation. Each cycle runs Gridcoin discovery and
 minting, Solana discovery, saved payout recovery, and cancellation recovery.
-Reconciliation runs on the first cycle and then approximately every five
-minutes. Successful cycles wait 15 seconds; failures increase that delay up
+Reserve reconciliation and `wgrc supply --pending-deposits --pending-payouts`
+run on the first cycle and then approximately every five minutes.
+Successful cycles wait 15 seconds; failures increase that delay up
 to 120 seconds. Commands run sequentially. Gridcoin scanning is limited to
 50 block/rewind steps per cycle by default, followed by discovered-deposit
 minting and the withdrawal steps even when historical catch-up is incomplete.

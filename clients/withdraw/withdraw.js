@@ -28,6 +28,10 @@ function showLink(element, label, path) {
   if (path) {
     const link = document.createElement("a");
     link.href = `${explorer}/${path}/${encodeURIComponent(label)}?cluster=devnet`;
+    if (path === "address") {
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+    }
     link.textContent = label;
     element.replaceChildren(link);
   }

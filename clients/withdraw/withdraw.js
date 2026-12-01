@@ -48,7 +48,9 @@ function render() {
   controls["new-request"].disabled = busy;
   if (request) {
     showLink(byId("request-address"), request.address, "address");
-    byId("request-destination").textContent = request.destination;
+    const destination = byId("request-destination");
+    destination.textContent = request.destination;
+    destination.href = `https://testnet.gridcoinstats.eu/address/${encodeURIComponent(request.destination)}`;
     showLink(byId("request-signature"), request.signature || "Waiting for submission",
       request.signature ? "tx" : null);
   }

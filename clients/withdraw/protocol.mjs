@@ -1,5 +1,6 @@
 export const RPC_URL = "https://api.devnet.solana.com";
-export const DEVNET_GENESIS = "EtWTRABZaYq6iMfeYKouRu166VU2xqa1";
+// getGenesisHash returns the full hash, including the suffix omitted by CAIP-2.
+export const DEVNET_GENESIS = "EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG";
 export const PROGRAM_ID = "AvqkRykFXfx31fDYnJq7kPkNpgiMA6LbknavHMvjz3Zy";
 const MINT = "4cwiLPuXXsYqsWJCWi31HYSJVWpGMj7YySxAj3HTgF8S";
 const RESERVE = "mxaRNFnUR9FwxS1Zp2EeWjwpAJ95g1wdgz";

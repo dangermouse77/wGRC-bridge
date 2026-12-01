@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>wGRC Faucet | Gridcoin Bridge</title>
+  <link rel="stylesheet" href="../styles.css">
+  <script defer src="../vendor/solana-web3.min.js"></script>
+  <script defer src="./faucet.js"></script>
+</head>
+<body>
+  <main class="shell">
+    <header class="topbar">
+      <span class="brand"><span class="mark" aria-hidden="true">G</span> Gridcoin Bridge</span>
+      <span class="network"><span></span> Solana Devnet</span>
+    </header>
+    <div class="layout">
+      <section class="intro">
+        <h1>wGRC<br><em>Faucet.</em></h1>
+        <p>Claim a random whole-token reward once every 24 hours to test transfers and <a href="../">withdrawals</a>.</p>
+      </section>
+      <section class="card" aria-label="Claim Devnet wGRC">
+        <div class="wallet"><div><span>Phantom wallet</span><strong id="wallet">Disconnected</strong></div>
+          <button id="connect">Connect Phantom</button></div>
+        <dl>
+          <dt>Reward range</dt><dd id="range">Loading…</dd>
+          <dt>Next eligible claim</dt><dd id="eligible">Connect your wallet</dd>
+        </dl>
+        <p class="hint">Keep Devnet SOL in your wallet for the transaction fee and first-claim account rent.</p>
+        <button class="primary" id="claim" disabled>Claim wGRC</button>
+        <p class="status" id="availability" role="status"></p>
+        <p class="status" id="status" role="status"></p>
+        <dl id="receipt" hidden><dt>Transaction on Devnet</dt><dd><a id="signature" target="_blank" rel="noopener noreferrer"></a></dd></dl>
+      </section>
+    </div>
+  </main>
+</body>
+</html>

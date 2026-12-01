@@ -729,11 +729,14 @@ can make one successful claim per rolling 24-hour period.
   to check eligibility. Update the record and transfer tokens atomically so
   concurrent submissions can only claim once and failed claims leave the
   wallet eligible. The limit applies per wallet address.
-- [ ] **Publish a GitHub Pages claim page.** Let users connect Phantom, see
+- [x] **Build the GitHub Pages claim page.** The static faucet at `faucet/` ships
+  in `target/withdraw-page/` with `npm run build:withdraw`. Users connect Phantom, see
   the reward range and their next eligible claim time, and approve the
   transaction in their wallet. Show the transaction signature after
   confirmation and explain when the vault lacks funds. Claimants need
   Devnet SOL for transaction fees and any new account rent.
+- [ ] **Publish the page.** Select GitHub Actions under repository Settings → Pages,
+  then run **Publish wGRC Pages** from `main`. Open `faucet/` under the deployment URL.
 - [ ] **Validate on Devnet.** Verify a funded claim, an immediate repeat
   refusal, a claim at the 24-hour boundary, and simultaneous submissions
   from the same wallet. Verify a second wallet can claim independently

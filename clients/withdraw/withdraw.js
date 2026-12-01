@@ -183,7 +183,7 @@ function init() {
   web3 = window.solanaWeb3;
   try {
     request = readRequest();
-    if (!web3) throw new Error("The Solana library is missing. Serve the built withdrawal page.");
+    if (!web3) throw new Error("The Solana library could not load. Check your connection and reload the page.");
     connection = new web3.Connection(RPC_URL, "confirmed");
     if (request) message("A saved withdrawal is available. Check its status or connect Phantom to retry.");
   } catch (error) {

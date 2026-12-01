@@ -14,7 +14,7 @@ let web3;
 let connection;
 let wallet;
 let request;
-let finalized = false;
+let withdrawalStatus = null;
 let busy = false;
 
 function message(text, error = false) {
@@ -34,6 +34,7 @@ function showLink(element, label, path) {
 }
 
 function render() {
+  const finalized = Boolean(withdrawalStatus);
   const owner = wallet?.publicKey?.toBase58();
   byId("wallet-label").textContent = owner ? `${owner.slice(0, 6)}…${owner.slice(-5)}` : "Disconnected";
   controls.connect.hidden = Boolean(owner);
@@ -51,6 +52,18 @@ function render() {
     const destination = byId("request-destination");
     destination.textContent = request.destination;
     destination.href = `https://testnet.gridcoinstats.eu/address/${encodeURIComponent(request.destination)}`;
+    const digits = BigInt(request.amount).toString().padStart(9, "0");
+    const fraction = digits.slice(-8).replace(/0+$/, "");
+    const amount = digits.slice(0, -8) + (fraction ? `.${fraction}` : "");
+    const [withdrawalLabel, payoutLabel] = {
+      pending: ["Locked in escrow", "Expected Gridcoin payout"],
+      settled: ["Withdrawn", "Deposited on Gridcoin"],
+      cancelled: ["Returned to wallet", "Gridcoin payout"],
+    }[withdrawalStatus] ?? ["Requested withdrawal", "Expected Gridcoin payout"];
+    byId("request-amount-label").textContent = withdrawalLabel;
+    byId("request-amount").textContent = `${amount} wGRC`;
+    byId("payout-amount-label").textContent = payoutLabel;
+    byId("payout-amount").textContent = withdrawalStatus === "cancelled" ? "0 GRC" : `${amount} GRC`;
     showLink(byId("request-signature"), request.signature || "Waiting for submission",
       request.signature ? "tx" : null);
   }
@@ -97,7 +110,7 @@ async function checkStatus() {
     return false;
   }
   const status = await verifyWithdrawal(web3, account, request);
-  finalized = true;
+  withdrawalStatus = status;
   message({
     pending: "Escrow finalized. The bridge will process the Gridcoin payout.",
     settled: "Withdrawal settled. The bridge confirmed the Gridcoin payout.",
@@ -173,7 +186,7 @@ function action(callback) {
     try {
       await callback(event);
     } catch (error) {
-      message(`${error.message || "The request could not be completed."}${request && !finalized ? " The withdrawal is saved. Check its status or retry the same request." : ""}`, true);
+      message(`${error.message || "The request could not be completed."}${request && !withdrawalStatus ? " The withdrawal is saved. Check its status or retry the same request." : ""}`, true);
     } finally {
       busy = false;
       render();
@@ -198,7 +211,7 @@ function init() {
   controls["new-request"].addEventListener("click", action(() => {
     localStorage.removeItem(storageKey);
     request = null;
-    finalized = false;
+    withdrawalStatus = null;
     form.reset();
     message("");
   }));

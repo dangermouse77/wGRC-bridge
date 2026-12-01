@@ -8,7 +8,7 @@
   <link rel="stylesheet" href="./styles.css">
   <script defer src="https://cdn.jsdelivr.net/npm/@solana/web3.js@1.98.4/lib/index.iife.min.js"
     integrity="sha384-I45YF+S0YGWIolUyTksLk9TNtTqaDgZg8e6T1OoBoJvvFmphqYNIPZw3Kl0TkZNN" crossorigin="anonymous"></script>
-  <script type="module" src="./withdraw.js"></script>
+  <script type="module" src="./withdraw.js?v=withdrawal-amounts"></script>
 </head>
 <body>
   <main class="shell">
@@ -44,6 +44,8 @@
           <dl>
             <dt>Withdrawal account</dt><dd id="request-address"></dd>
             <dt>Gridcoin destination</dt><dd><a id="request-destination"></a></dd>
+            <dt id="request-amount-label">Requested withdrawal</dt><dd id="request-amount"></dd>
+            <dt id="payout-amount-label">Expected Gridcoin payout</dt><dd id="payout-amount"></dd>
             <dt>Solana transaction</dt><dd id="request-signature"></dd>
           </dl>
           <div class="actions">

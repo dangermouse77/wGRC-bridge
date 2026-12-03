@@ -37,7 +37,11 @@ async function start() {
       const view = (a) => new DataView(a.data.buffer, a.data.byteOffset, a.data.byteLength);
       const maximum = view(config).getBigUint64(40, true);
       if (!maximum || maximum % 100000000n) throw new Error("Invalid faucet reward setting.");
-      const funded = view(balance).getBigUint64(64, true) >= maximum;
+      const vaultAmount = view(balance).getBigUint64(64, true);
+      const funded = vaultAmount >= maximum;
+      const whole = (vaultAmount / 100000000n).toLocaleString();
+      const fraction = (vaultAmount % 100000000n).toString().padStart(8, "0").replace(/0+$/, "");
+      el("vault-balance").textContent = `${whole}${fraction ? `.${fraction}` : ""} wGRC`;
       const now = Number(view(clock).getBigInt64(32, true));
       if (last && (!last.owner.equals(program) || ![0, 1].includes(last.data[8])))
         throw new Error("Unable to read the claim record.");
@@ -49,6 +53,7 @@ async function start() {
     } catch (error) {
       if (generation !== version) return;
       eligible = false;
+      el("vault-balance").textContent = "Unavailable";
       el("availability").textContent = error.message;
     }
     render();

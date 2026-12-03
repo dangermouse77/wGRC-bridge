@@ -71,10 +71,11 @@ async function start() {
   el("claim").onclick = async () => {
     if (busy || !eligible || !owner) return;
     const signer = owner;
+    const recipient = ata(signer);
     busy = true;
     render();
     try {
-      const keys = [signer, faucet, mint, vault, ata(signer), record(signer), token, associated,
+      const keys = [signer, faucet, mint, vault, recipient, record(signer), token, associated,
         SystemProgram.programId, SYSVAR_SLOT_HASHES_PUBKEY].map((pubkey, index) =>
         ({ pubkey, isSigner: index === 0, isWritable: [0, 3, 4, 5].includes(index) }));
       const block = await rpc.getLatestBlockhash();
@@ -91,7 +92,26 @@ async function start() {
       el("status").textContent = "Submitted. Waiting for confirmation…";
       const result = await rpc.confirmTransaction({ ...block, signature }, "confirmed");
       if (result.value.err) throw new Error("Claim failed. See the transaction for details.");
-      el("status").textContent = "Claim confirmed. Your wallet received wGRC.";
+      el("status").textContent = "Claim confirmed. Looking up the reward amount…";
+      try {
+        let confirmed;
+        for (let attempt = 0; attempt < 5; attempt++) {
+          confirmed = await rpc.getTransaction(signature, { commitment: "confirmed" });
+          if (confirmed) break;
+          if (attempt < 4) await new Promise((resolve) => setTimeout(resolve, 1000));
+        }
+        const meta = confirmed?.meta;
+        const index = confirmed?.transaction.message.accountKeys.findIndex((key) => key.equals(recipient));
+        const matches = (entry) => entry.accountIndex === index && entry.mint === mint.toBase58();
+        const before = meta?.preTokenBalances?.find(matches);
+        const after = meta?.postTokenBalances?.find(matches);
+        if (!meta || meta.err || !meta.preTokenBalances || !after) throw new Error("Reward unavailable.");
+        const reward = BigInt(after.uiTokenAmount.amount) - BigInt(before?.uiTokenAmount.amount ?? "0");
+        if (reward <= 0n || reward % 100000000n) throw new Error("Unexpected reward amount.");
+        el("status").textContent = `Claim confirmed. Your wallet received ${reward / 100000000n} wGRC.`;
+      } catch {
+        el("status").textContent = "Claim confirmed. Open the transaction to check the reward amount.";
+      }
     } catch (error) { el("status").textContent = error.message; }
     finally { await refresh(); busy = false; render(); }
   };

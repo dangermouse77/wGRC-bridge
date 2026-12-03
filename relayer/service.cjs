@@ -1,5 +1,18 @@
 const { spawn } = require("node:child_process");
 const { resolve } = require("node:path");
+const { createInterface } = require("node:readline");
+
+function logLine(output, line) {
+  const now = new Date();
+  const pad = (value, length = 2) => String(value).padStart(length, "0");
+  const date = [pad(now.getFullYear(), 4), pad(now.getMonth() + 1), pad(now.getDate())].join("-");
+  const time = [now.getHours(), now.getMinutes(), now.getSeconds()].map((value) => pad(value)).join(":");
+  output.write(`${date} ${time}.${pad(now.getMilliseconds(), 3)} ${line}\n`);
+}
+
+function log(message) {
+  for (const line of message.split(/\r?\n/)) logLine(process.stderr, line);
+}
 
 function options(args, env = process.env) {
   const explicit = args.length > 0 && !args[0].startsWith("--");
@@ -47,25 +60,29 @@ async function main(args) {
   let wake;
   const stop = () => {
     stopping = true;
-    console.error("Bridge stopping after the active command; saved operations resume on restart.");
+    log("Bridge stopping after the active command; saved operations resume on restart.");
     wake?.();
   };
   process.on("SIGTERM", stop);
   process.on("SIGINT", stop);
   const run = (command) => new Promise((done) => {
-    console.error(`[bridge] ${command.join(" ")}`);
+    log(`[bridge] ${command.join(" ")}`);
     const cli = command[0] === "wgrc";
     const child = spawn(cli ? "bash" : binary, cli ? ["bin/wgrc", ...command.slice(1)] : command, {
       env: { ...process.env, WGRC_RELAYER_BIN: binary },
-      stdio: ["ignore", "inherit", "inherit"],
+      stdio: ["ignore", "pipe", "pipe"],
     });
-    child.on("error", (error) => { console.error(error.message); done(false); });
-    child.on("exit", (code, signal) => {
-      if (code !== 0) console.error(`[bridge] command failed (${signal ?? code}); retrying next cycle.`);
+    const streams = [[child.stdout, process.stdout], [child.stderr, process.stderr]];
+    for (const [input, output] of streams) {
+      createInterface({ input, crlfDelay: Infinity }).on("line", (line) => logLine(output, line));
+    }
+    child.on("error", (error) => log(error.message));
+    child.on("close", (code, signal) => {
+      if (code !== 0) log(`[bridge] command failed (${signal ?? code}); retrying next cycle.`);
       done(code === 0);
     });
   });
-  console.error(`Bridge service started; new payouts ${config.payouts ? "ENABLED" : "disabled"}.`);
+  log(`Bridge service started; new payouts ${config.payouts ? "ENABLED" : "disabled"}.`);
   let nextReport = 0;
   let delay = 15000;
   while (!stopping) {
@@ -84,6 +101,6 @@ async function main(args) {
 
 module.exports = { options, cycle, main };
 if (require.main === module) main(process.argv.slice(2)).catch((error) => {
-  console.error(error.message);
+  log(error.message);
   process.exitCode = 1;
 });

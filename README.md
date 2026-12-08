@@ -871,7 +871,46 @@ and deployment approval belong to Phase 8.
   accounting and test a late Gridcoin claim racing the refund. A deadline
   makes a refund eligible to spend the output. Verify which spend confirmed.
 
-#### 7.5 — Bound exposure and verify pilot readiness
+#### 7.5 — Collect and distribute operator fees
+
+- [ ] Let each registered validator sign a Solana update to its own Gridcoin
+  payout destination. Verify control of the destination and validate its
+  network and script type before activation. Require the current quorum to
+  set the percentage fee in basis points, subject to a program cap.
+  Snapshot the fee rate and validator-set version when the swap terms are
+  fixed. At the start of each fee period, record the eligible validators and
+  their payout destinations. Use the snapshot for the period in which the fee
+  is earned.
+- [ ] Quote the gross amount, bridge fee, and net amount before the user
+  funds either leg. On a deposit, escrow the net wGRC and collect the gross
+  GRC into the reserve. Recognize the difference as an operator fee only
+  after wGRC release and confirmation of the reserve claim. On a withdrawal,
+  escrow and burn the gross wGRC and fund the HTLC with the net GRC. Recognize
+  the retained GRC as a fee only after the Gridcoin claim is confirmed and
+  the Solana burn is finalized. Account for network transaction costs
+  separately. Successful-swap fees and withdrawal expiry fees follow their
+  own rules.
+- [ ] Split each earned fee equally among all validators eligible for that
+  fee period. When all `n` validators are eligible, each earns `1/n` of the
+  fee. Eligibility pays for operator coverage regardless of which validators
+  sign an individual swap.
+- [ ] Define a grace period and evidence of sustained downtime. A brief
+  outage or missed signature has no effect on eligibility. After the grace
+  period, the current quorum can suspend eligibility starting with the next
+  fee period. Restore eligibility by quorum after the operator demonstrates
+  it can observe both chains and respond to signing requests. Honor accrued
+  fees under the recorded period snapshot. Handle signing membership,
+  threshold changes, and any reserve migration through validator rotation.
+- [ ] Test a full split with all operators eligible, continued payment to an
+  eligible standby operator, and suspension and reinstatement across fee
+  period boundaries. Verify previously accrued shares survive each change.
+- [ ] Accrue fees in integer base units with a deterministic rounding rule.
+  Batch small balances into quorum-signed Gridcoin payouts using only
+  realized fee surplus. Reconcile outstanding fee liabilities separately
+  from wGRC backing. Verify payout destinations and amounts using the
+  recorded fee-period snapshot and make retry and recovery idempotent.
+
+#### 7.6 — Bound exposure and verify pilot readiness
 
 - [ ] Let one validator pause new exposure and require quorum to resume.
   Keep time-critical claims, burns, and refunds available. Test deposit size,

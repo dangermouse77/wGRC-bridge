@@ -620,7 +620,7 @@ coordination requires migration 005 above.
 - [x] Implement a service runner and systemd template with opt-in queued payouts.
 - [x] Coordinate relayer cancellation with payouts using durable cancellation intent.
 - [x] Bound worker execution and database lock waits.
-- [ ] Run the whole bridge as a supervised service on `solchain`, coordinating discovery, minting, queued payouts, recovery, and periodic reconciliation with graceful shutdown and restart.
+- [X] Run the whole bridge as a supervised service on `solchain`, coordinating discovery, minting, queued payouts, recovery, and periodic reconciliation with graceful shutdown and restart.
 - [x] Protect unminted deposit outputs from relayer payout input selection, including deposits not yet discovered by the watcher.
 - [ ] Publish operational documentation.
 
@@ -640,7 +640,7 @@ and withdrawal settlement. User wallet keys stay with the wallets.
   the Solana transaction in Phantom to lock wGRC in escrow. The relayer
   processes the GRC payout and settles the withdrawal after payout confirmation,
   burning the escrowed wGRC as part of settlement.
-- [ ] Publish the built withdrawal page on GitHub Pages.
+- [X] Publish the built withdrawal page on GitHub Pages.
 
 The user-facing clients live under `clients/`:
 
@@ -735,9 +735,9 @@ can make one successful claim per rolling 24-hour period.
   transaction in their wallet. Show the transaction signature after
   confirmation and explain when the vault lacks funds. Claimants need
   Devnet SOL for transaction fees and any new account rent.
-- [ ] **Publish the page.** Select GitHub Actions under repository Settings → Pages,
+- [X] **Publish the page.** Select GitHub Actions under repository Settings → Pages,
   then run **Publish wGRC Pages** from `main`. Open `faucet/` under the deployment URL.
-- [ ] **Validate on Devnet.** Verify a funded claim, an immediate repeat
+- [X] **Validate on Devnet.** Verify a funded claim, an immediate repeat
   refusal, a claim at the 24-hour boundary, and simultaneous submissions
   from the same wallet. Verify a second wallet can claim independently
   and an insufficient vault balance leaves the claim record unchanged.
@@ -776,14 +776,20 @@ submissions. This randomness is intended for the Devnet faucet.
 Existing vault and cooldown accounts carry over. Claim clients must supply
 the SlotHashes sysvar using the upgraded IDL.
 
-### Phase 7 — Production Readiness
+### Phase 7 - Multioperator Bridge
+
+- [ ] Extend bridge to become multioperator according to [DESIGN-MULTI-OPERATOR.md](DESIGN-MULTI-OPERATOR.md)
+- [ ] Implement HTLC transactions
+
+
+### Phase 8 — Production Readiness
 
 - [ ] Review custody and key management.
 - [ ] Define operator governance.
 - [ ] Establish monitoring and recovery procedures.
 - [ ] Deploy to production after readiness approval.
 
-### Phase 8 — Ecosystem Integration
+### Phase 9 — Ecosystem Integration
 
 - [x] Publish token metadata on Solana Devnet.
 - [ ] Publish production token metadata after the mainnet mint is deployed.

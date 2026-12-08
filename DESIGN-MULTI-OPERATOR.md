@@ -1,0 +1,58 @@
+A design for wGRC in which every deposit and withdrawal is an HTLC swap
+
+You want to build a bridge, so here is the shape I would build. The aim is that the operator's word is needed in as few places as possible, and that what any single failure can cost is bounded and visible to everyone.
+
+What cannot be removed. Gridcoin cannot read Solana, and a Solana program cannot verify the Gridcoin chain. Two things therefore stay trusted in any wrapped design: the keys that hold the GRC reserve, and the keys that can cause a mint. This design puts each behind m-of-n and makes every use of them checkable by anyone.
+
+Roles
+
+Validators: n independent operators. Each runs its own Gridcoin node and its own Solana RPC, and holds one attester key (Solana) and one reserve key (Gridcoin). m of n must agree before anything is minted or paid out.
+Reserve: an m-of-n multisig address on Gridcoin. Multisig outputs do not stake, so the reserve changes only by deposits and withdrawals.
+Program: the mint authority stays the program's PDA, as you have it. Minting requires m attester signatures checked by the program, in place of the single mint_operator.
+Working keys: one bridge claim key and one bridge refund key, held by every validator. They can move only the coins of swaps in flight, never the reserve.
+Deposit (GRC to wGRC)
+
+The user picks a 32-byte secret s, computes H = SHA256(s), and funds a Gridcoin HTLC: receiver the bridge claim key, sender the user's own key, hash H, timeout T1.
+Each validator rebuilds the contract address from those four fields, as the createhtlc help describes, and checks the funded output, its amount and its depth. With m attestations the program mints the amount into an escrow under H with expiry T2, earlier than T1. It never mints to a user account directly.
+The user submits s to the program before T2. The program checks the hash, releases the wGRC to the recipient recorded in the escrow, and records s.
+The bridge claims the GRC with s and pays it straight to the reserve address.
+If step 2 never happens, the user refunds after T1. If the user never reveals s, the escrow burns after T2 and the user refunds after T1.
+
+Withdrawal (wGRC to GRC)
+
+The user picks s, and moves wGRC into an escrow under H with refund time T1, naming the Gridcoin public key that will claim.
+The validators check that escrow on Solana and co-sign a reserve transaction that funds a Gridcoin HTLC: receiver the user's key, sender the bridge refund key, hash H, timeout T2, earlier than T1.
+The user claims the GRC, which publishes s on Gridcoin.
+Anyone submits s to the program, which burns the escrowed wGRC. No operator key is needed for this step.
+If step 2 never happens, the user takes the wGRC back after T1. If the user never claims, the bridge refunds the GRC to the reserve after T2.
+
+This maps onto what you have. mint_deposit becomes a mint into escrow plus a release on the secret, and settle_withdrawal takes the secret in place of the operator's signature and a txid.
+
+Rules that carry the weight
+
+The side that knows the secret funds first and has the longer timeout. Here that is always the user, so the bridge never commits anything before the user has.
+Keep hours, not minutes, between the two timeouts of a swap, and use clock-time timeouts on both chains. The gap is the time the second party has to act on the revealed secret.
+One escrow per hash. Key the escrow account by H, so a hash cannot be used twice.
+Secret length. The program can require exactly 32 bytes when it releases a deposit. When it settles a withdrawal it must accept any secret the Gridcoin script accepts, up to 520 bytes, because the Gridcoin HTLC script checks the hash of the secret and not its length.
+A withdrawal that expires keeps a small fee. Otherwise anyone can tie up reserve coins at no cost by opening withdrawals and not claiming them.
+Record the Gridcoin contract (txid and output) in the deposit escrow. Every wGRC released then has a public secret and a named Gridcoin contract that anyone can look up.
+A Gridcoin refund needs the contract's redeem script. Your client should save it for the user at step 1 of a deposit.
+What each failure can cost
+
+Failure	Worst case	What bounds it
+Validators offline	Swaps time out and refund	No loss. A deposit's GRC waits until T1
+The bridge does not claim between the reveal and T1	That deposit's wGRC is unbacked	The gap between the timeouts. Any validator can claim
+A claim or refund key is copied	The GRC of swaps in flight	The in-flight amount. These keys never hold the reserve
+m attester keys are copied	Unbacked wGRC is minted	A mint limit per period, the supply cap, a pause by any one validator, and a public mismatch with Gridcoin
+m reserve keys are copied	The reserve	The threshold. A smaller working reserve, with the rest under a higher threshold
+The upgrade authority is copied	Everything on the Solana side	A multisig with a delay, or no upgrade authority once the program is stable
+A Gridcoin reorganisation deeper than the chosen depth, after release	That deposit's wGRC is unbacked	The depth, and a size limit per deposit
+Further hardening, in order of value
+
+A release delay on deposits, during which any single validator can cancel an escrow whose Gridcoin contract it cannot find. Minting unbacked wGRC then needs m keys and the silence of every other validator.
+Any one validator can pause. m are needed to resume.
+A published check that anyone can run: the wGRC supply against the reserve balance plus the Gridcoin contracts in flight.
+No freeze authority on the mint, unless you have a stated reason for one.
+State of the Gridcoin side. createhtlc, claimhtlc and refundhtlc do what this needs. The two-party createhtlc (#3611) and the change that makes claims and refunds standard transactions (#3610) are in the development branch and not yet in a release, so this is testnet work for now.
+
+Jim Owens

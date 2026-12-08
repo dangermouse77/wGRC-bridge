@@ -778,9 +778,119 @@ the SlotHashes sysvar using the upgraded IDL.
 
 ### Phase 7 - Multioperator Bridge
 
-- [ ] Extend bridge to become multioperator according to [DESIGN-MULTI-OPERATOR.md](DESIGN-MULTI-OPERATOR.md)
-- [ ] Implement HTLC transactions
+Implement James C. Owens's [multi-operator bridge design](DESIGN-MULTI-OPERATOR.md)
+on Gridcoin Testnet and Solana Devnet. Keep the mint-authority PDA, supply cap,
+chain watchers, recovery logic, and [single-operator validation cases](VALIDATION.md).
+Build quorum authorization first. The first end-to-end milestone is a confirmed
+Gridcoin deposit that two independent validators approve, the user claims on
+Solana, and a validator sweeps into the multisig reserve. Use **2-of-3 for the
+pilot**. Production thresholds and deployment approval belong to Phase 8.
 
+#### 7.1 — Define the swap and its trust boundaries
+
+- [ ] Specify one Solana escrow per secret hash `H = SHA256(s)`, across both
+  directions. Record the amount in base units, recipient, direction, deadlines,
+  and terminal outcome. Keep replay protection after settlement or account
+  cleanup. Also consume each deposit outpoint (Gridcoin txid and output index)
+  at most once.
+- [ ] Specify the exact bytes validators approve. Bind the protocol version,
+  both networks, bridge instance, validator-set version, and all swap terms,
+  including the Gridcoin contract and outpoint for a funded deposit. Bind the
+  Solana recipient to the depositor's authenticated intent so an observer
+  cannot redirect a public deposit.
+- [ ] The user knows the secret and funds first, with the later wall-clock
+  deadline `T1`. The bridge funds second, with the earlier deadline `T2`.
+  Set the gap in hours and define minimum time remaining before either funding
+  step. Budget for confirmations, the deposit challenge window, delayed
+  observations, and transaction inclusion. Test the exact expiry boundaries.
+- [ ] Pin and exercise a Gridcoin test build supporting two-party `createhtlc`
+  and standard `claimhtlc` and `refundhtlc` spends. Record the tested revision,
+  relay behavior, and confirmation policy before an end-to-end run.
+
+#### 7.2 — Establish independent validators and quorum custody
+
+- [ ] Run three validators with separate Gridcoin nodes, Solana RPCs, and
+  durable local state. Each holds one Solana attester key and one Gridcoin
+  reserve key. Create a 2-of-3 non-staking Gridcoin multisig reserve. Distribute
+  the separate bridge claim and refund keys for in-flight HTLCs.
+- [ ] Replace the single mint operator with a versioned on-chain validator set
+  and threshold. A coordinator may collect approvals. The program counts
+  distinct authorized signers over identical terms. Require quorum for set
+  changes, reject stale approvals, and define how outstanding swaps and old
+  reserve outputs complete during key rotation.
+- [ ] Exercise the quorum before enabling escrow funding. One signer, a repeated
+  signer, mixed proposals, and approvals from an old set must all fail. Two
+  matching approvals must succeed with the third validator offline. Retrying
+  through another coordinator must produce the same on-chain outcome.
+
+#### 7.3 — Deliver the first complete deposit (GRC to wGRC)
+
+- [ ] The client generates a fresh 32-byte secret and funds a Gridcoin HTLC
+  with the bridge claim key, the user's refund key, hash `H`, and deadline
+  `T1`. Save the redeem script and refund details for the user before broadcast.
+- [ ] Each validator reconstructs the contract address and verifies the output
+  script, unspent outpoint, amount, depth, and time remaining on its own node.
+  With a quorum, `mint_deposit` mints into the recorded escrow subject to the
+  supply cap. During a release delay, any validator can cancel a disputed
+  deposit and burn the escrowed tokens.
+- [ ] After the delay and before `T2`, a matching 32-byte preimage releases
+  wGRC to the recorded recipient and publishes the secret on Solana. Any
+  validator can use it to claim the GRC directly into the reserve. Track the
+  claim through confirmation and verify the actual reserve output.
+- [ ] Demonstrate both recovery paths. Without quorum the user refunds GRC
+  after `T1`. With a funded escrow and no reveal, anyone can trigger the burn
+  after `T2` and the user refunds GRC after `T1`. Test refund from the saved
+  redeem script with the original client offline.
+
+#### 7.4 — Deliver withdrawals (wGRC to GRC)
+
+- [ ] The user escrows wGRC on Solana under a fresh hash, naming their Gridcoin
+  claim public key and Solana refund deadline `T1`. After Solana finality,
+  each validator verifies the escrow and the proposed reserve transaction,
+  including inputs, amount, fees, reserve change, and HTLC output. The HTLC
+  pays the user's claim key or refunds to the bridge refund key after `T2`.
+- [ ] Bind each withdrawal to one funding proposal before collecting reserve
+  signatures. Specify how competing coordinators are prevented from funding it
+  twice with different inputs, including during failover. Persist the signed
+  transaction before broadcast. Recover by txid and rebroadcast the saved
+  bytes when needed. Test competing proposals with independent databases.
+- [ ] The user's Gridcoin claim reveals the preimage. Anyone can submit it to
+  `settle_withdrawal` to burn the escrowed wGRC. Accept every preimage length
+  the Gridcoin script accepts, up to 520 bytes. Test the full instruction with
+  a 520-byte preimage through the client and on-chain program.
+- [ ] If funding never happens, the user recovers wGRC after `T1`, less a
+  small published expiry fee. If a funded HTLC goes unclaimed, refund the GRC
+  to the reserve after `T2` and allow the same wGRC expiry path. Specify fee
+  accounting and test a late Gridcoin claim racing the refund. A deadline
+  makes a refund eligible to spend the output. Verify which spend confirmed.
+
+#### 7.5 — Bound exposure and verify pilot readiness
+
+- [ ] Let one validator pause new exposure and require quorum to resume.
+  Keep time-critical claims, burns, and refunds available. Test deposit size,
+  mint-per-period, and total supply limits. Measure the maximum value exposed
+  to a shared working key and test whether its holder can redirect a claim or
+  refund. Set an aggregate in-flight limit based on that result.
+- [ ] Publish a reconciliation command runnable from public chain data. At
+  named chain tips, report mint supply, reserve UTXOs, and each in-flight
+  contract by outpoint, direction, and escrow state. Show pending claims,
+  burns, refunds, and fees separately so a transfer between a contract and
+  the reserve is counted once. Flag unexplained shortfalls and overdue spends.
+- [ ] Repeat the [recovery and concurrency cases](VALIDATION.md) with
+  independent validators. Add conflicting chain views, a Gridcoin reorg,
+  quorum loss, late reveals, and crashes after signing or broadcasting but
+  before recording success. Record txids, Solana signatures, terminal escrow
+  states, supply, and reserve totals for successful and expired swaps.
+- [ ] Rehearse cutover on test networks. Inventory outstanding single-operator
+  obligations, drain or explicitly migrate them, and reconcile the opening
+  reserve and supply. Verify that legacy direct minting, operator settlement,
+  admin replacement, and program upgrades cannot bypass quorum. Exercise
+  delayed multisig upgrade control and verify the mint has no freeze authority
+  unless a reason is documented.
+
+Phase 7 is complete when an independent observer can reproduce the pilot
+balances and the recorded tests demonstrate one mint per deposit, one funding
+transaction per withdrawal, and recovery on both chains after interruption.
 
 ### Phase 8 — Production Readiness
 

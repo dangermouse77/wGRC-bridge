@@ -783,8 +783,9 @@ on Gridcoin Testnet and Solana Devnet. Keep the mint-authority PDA, supply cap,
 chain watchers, recovery logic, and [single-operator validation cases](VALIDATION.md).
 Build quorum authorization first. The first end-to-end milestone is a confirmed
 Gridcoin deposit that two independent validators approve, the user claims on
-Solana, and a validator sweeps into the multisig reserve. Use **2-of-3 for the
-pilot**. Production thresholds and deployment approval belong to Phase 8.
+Solana, and a validator sweeps into the multisig reserve. Implement configurable
+**m-of-n** authorization and start the pilot at **2-of-3**. Production thresholds
+and deployment approval belong to Phase 8.
 
 #### 7.1 — Define the swap and its trust boundaries
 
@@ -813,11 +814,17 @@ pilot**. Production thresholds and deployment approval belong to Phase 8.
   durable local state. Each holds one Solana attester key and one Gridcoin
   reserve key. Create a 2-of-3 non-staking Gridcoin multisig reserve. Distribute
   the separate bridge claim and refund keys for in-flight HTLCs.
-- [ ] Replace the single mint operator with a versioned on-chain validator set
-  and threshold. A coordinator may collect approvals. The program counts
-  distinct authorized signers over identical terms. Require quorum for set
-  changes, reject stale approvals, and define how outstanding swaps and old
-  reserve outputs complete during key rotation.
+- [ ] Replace the single mint operator with a versioned on-chain validator set.
+  Store `m` as the approval threshold and derive `n` from the number of distinct
+  validator keys. Require `1 <= m <= n` and bound the set size to what the
+  program supports. Allow the current quorum to update both the threshold and
+  membership atomically. The program counts distinct authorized signers over
+  identical terms and rejects approvals from older configuration versions
+  for new actions. Test a threshold and membership change during the pilot.
+- [ ] Define how outstanding swaps complete during rotation. A Solana
+  configuration change leaves existing Gridcoin reserve outputs under their
+  original spending policy. Coordinate a change in Gridcoin reserve membership
+  or threshold with a transfer to the new multisig under the old policy.
 - [ ] Exercise the quorum before enabling escrow funding. One signer, a repeated
   signer, mixed proposals, and approvals from an old set must all fail. Two
   matching approvals must succeed with the third validator offline. Retrying

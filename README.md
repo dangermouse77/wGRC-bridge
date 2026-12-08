@@ -873,6 +873,9 @@ and deployment approval belong to Phase 8.
 
 #### 7.5 — Collect and distribute operator fees
 
+The initial operator fee is **0.5% (50 basis points) per completed swap**
+in either direction.
+
 - [ ] Let each registered validator sign a Solana update to its own Gridcoin
   payout destination. Verify control of the destination and validate its
   network and script type before activation. Require the current quorum to

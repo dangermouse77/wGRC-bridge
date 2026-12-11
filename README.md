@@ -804,9 +804,17 @@ and deployment approval belong to Phase 8.
   Set the gap in hours and define minimum time remaining before either funding
   step. Budget for confirmations, the deposit challenge window, delayed
   observations, and transaction inclusion. Test the exact expiry boundaries.
-- [ ] Pin and exercise a Gridcoin test build supporting two-party `createhtlc`
-  and standard `claimhtlc` and `refundhtlc` spends. Record the tested revision,
-  relay behavior, and confirmation policy before an end-to-end run.
+- [ ] Pin and exercise a Gridcoin test build supporting two-party `createhtlc`,
+  standard `claimhtlc` and `refundhtlc` spends, and the exact 32-byte Gridcoin
+  claim rule from #3633. Every validator and the user's wallet must use a build
+  that includes #3633 because it changes the HTLC address for the same swap
+  terms. Record the tested revision, relay behavior, and confirmation policy
+  before an end-to-end run.
+- [ ] In both directions, generate a fresh random 32-byte secret `s` and hash
+  exactly those bytes. Require exactly 32 bytes on Solana for deposit release
+  and withdrawal settlement. Test that both instructions accept a matching
+  32-byte preimage and reject preimages of other lengths. Verify that
+  `claimhtlc` also rejects preimages of other lengths.
 
 #### 7.2 — Establish independent validators and quorum custody
 
@@ -837,6 +845,8 @@ and deployment approval belong to Phase 8.
   `T1`. Save the redeem script and refund details for the user before broadcast.
 - [ ] Each validator reconstructs the contract address and verifies the output
   script, unspent outpoint, amount, depth, and time remaining on its own node.
+  Before attesting, check that `decodescript` on the redeem script reports
+  `preimage_size: 32` in the `htlc` object.
   With a quorum, `mint_deposit` mints into the recorded escrow subject to the
   supply cap. During a release delay, any validator can cancel a disputed
   deposit and burn the escrowed tokens.
@@ -862,9 +872,8 @@ and deployment approval belong to Phase 8.
   transaction before broadcast. Recover by txid and rebroadcast the saved
   bytes when needed. Test competing proposals with independent databases.
 - [ ] The user's Gridcoin claim reveals the preimage. Anyone can submit it to
-  `settle_withdrawal` to burn the escrowed wGRC. Accept every preimage length
-  the Gridcoin script accepts, up to 520 bytes. Test the full instruction with
-  a 520-byte preimage through the client and on-chain program.
+  `settle_withdrawal` to burn the escrowed wGRC. Test settlement with the
+  revealed 32-byte preimage through the client and on-chain program.
 - [ ] If funding never happens, the user recovers wGRC after `T1`, less a
   small published expiry fee. If a funded HTLC goes unclaimed, refund the GRC
   to the reserve after `T2` and allow the same wGRC expiry path. Specify fee

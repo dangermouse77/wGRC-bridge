@@ -820,6 +820,71 @@ completed flow.
 
 ### Phase 7 - Multioperator Bridge
 
+Run these cases on Gridcoin Testnet and Solana Devnet with three independent
+validators and a 2-of-3 quorum. Each validator uses its own Gridcoin node,
+Solana RPC, and durable state. Pin the Gridcoin revision with #3610, #3611,
+and #3633 for the validators and user wallet. Record the Solana program
+revision and ID, validator-set version, reserve address, confirmation policy,
+challenge delay, timeout gap, and configured limits before running the cases.
+All cases below are pending.
+
+#### 7.1 — Swap terms and HTLC compatibility
+
+| Status | Test | Expected result |
+| --- | --- | --- |
+| [ ] | Generate a secret for each swap direction. Independently hash the raw bytes and recreate the HTLC with each validator and the user wallet. Compare the address and decoded redeem script with an earlier Gridcoin build using the same terms. | Each secret is exactly 32 random bytes, and the independent hash matches the client hash. All pinned builds agree on the address and report `htlc.preimage_size: 32`. The earlier build produces a different address and omits the field. Validators withhold attestations for the old script. |
+| [ ] | Exercise deposit release, withdrawal settlement, and Gridcoin claims with a matching 32-byte preimage, a wrong 32-byte preimage, and matching-hash fixtures of 31 and 33 bytes. Use a fresh escrow or output per attempt. | Only the matching 32-byte preimage succeeds. Wrong-length inputs leave escrow and outputs unchanged, and `claimhtlc` reports a size error. Successful Gridcoin claims relay and confirm under the recorded policy. |
+| [ ] | Change one field at a time after collecting deposit approvals, including protocol version, either network, bridge instance, validator-set version, amount, recipient, deadlines, contract, and outpoint. Try to redirect a publicly visible deposit before collecting approvals. | Modified terms invalidate the approvals. Validators reject a recipient that differs from the depositor's authenticated intent. No redirected release or extra mint occurs. |
+| [ ] | Reuse a secret hash in either direction and try the same deposit outpoint under a different hash. Repeat after settlement and escrow cleanup. | Each hash can create only one escrow across both directions. Each deposit outpoint can authorize only one mint. Replay protection survives account cleanup. |
+| [ ] | Attempt funding with reversed deadlines, an insufficient gap, and too little time remaining. Exercise release and refund immediately before, at, and after their deadlines using the respective chain clocks. | Funding follows the user-first order with the user's later deadline. Unsafe deadlines are rejected, and the recorded chain-specific boundary rules govern each release and refund. |
+
+#### 7.2 — Quorum and reserve custody
+
+| Status | Test | Expected result |
+| --- | --- | --- |
+| [ ] | Try one signer, a repeated signer, an unauthorized signer, mixed proposals, and stale approvals. Then try two matching approvals with the third validator offline and repeat through another coordinator. | Only distinct current validators signing identical terms satisfy quorum. Coordinator retry produces one on-chain outcome. The reserve requires two distinct reserve signatures and its multisig outputs do not stake. |
+| [ ] | Propose duplicate keys, invalid thresholds, and an oversized set. Then use the current quorum to change membership and threshold together with swaps outstanding and migrate the reserve. | Invalid configurations are rejected. The valid update takes effect atomically. Existing swaps can reach their terminal outcomes under the recorded rotation rules. Existing reserve outputs still require the old spending policy, which authorizes the transfer to the new multisig. |
+
+#### 7.3 — Deposits
+
+| Status | Test | Expected result |
+| --- | --- | --- |
+| [ ] | Fund a deposit HTLC and submit it before confirmation depth, with mismatched terms, and after its outpoint has been spent. Then run a valid deposit with two independent approvals. Attempt release before the challenge delay ends, then release before `T2` and have a validator sweep the GRC. | Validators attest only to the matching unspent output at the required depth and with sufficient time remaining. One mint funds escrow. After the delay, a valid reveal pays the recorded recipient, publishes the preimage, and enables a confirmed claim directly to the reserve. Verify the actual reserve output. |
+| [ ] | During the delay, have one validator cancel a disputed deposit. Separately, withhold quorum on a funded HTLC and withhold the reveal on another deposit with funded escrow. Refund using the saved redeem scripts with the original client offline. | Cancellation burns the disputed escrow and prevents release. Without quorum, there is no mint and the user refunds after `T1`. Without a reveal, anyone can burn the escrow after `T2` and the user refunds after `T1`. Each case reconciles on both chains. |
+
+#### 7.4 — Withdrawals
+
+| Status | Test | Expected result |
+| --- | --- | --- |
+| [ ] | Open a withdrawal and try funding before Solana finality or with incorrect reserve inputs, amount, fees, change, or HTLC terms. Then fund a valid request, claim on Gridcoin, and submit the published preimage from a non-operator account. | Validators reject the unfinalized or incorrect proposals. One quorum-approved HTLC funds the valid withdrawal. The user claims the expected GRC and anyone can settle once by burning the escrowed wGRC with the matching 32-byte preimage. |
+| [ ] | Have coordinators with independent databases propose different reserve inputs for the same withdrawal. Interrupt the active coordinator after signing and separately after broadcast but before recording success. | At most one funding proposal acquires quorum. Recovery finds the transaction by txid or rebroadcasts the same persisted signed bytes. Only one HTLC is funded and the escrow settles at most once. |
+| [ ] | Let an unfunded withdrawal expire. Let a funded HTLC expire unclaimed, and separately race a late claim against the Gridcoin refund. | The user recovers wGRC after `T1` less the published expiry fee when no claim occurred. An unclaimed funded HTLC refunds to the reserve after `T2`. The race is resolved from the confirmed Gridcoin spend. A confirmed claim settles the escrow, and a confirmed refund allows the escrow expiry path. No case both releases a withdrawal refund and settles the same escrow. |
+
+#### 7.5 — Operator fees
+
+| Status | Test | Expected result |
+| --- | --- | --- |
+| [ ] | Register payout destinations with and without valid ownership proofs. Try an invalid network or script type, an unauthorized update, and a fee rate above the cap. Change the rate and a destination after fixing swap terms and opening a fee period. | Valid signed updates activate eligible destinations. Invalid updates are rejected. Rate changes require quorum, and the recorded swap and period snapshots govern existing obligations. |
+| [ ] | Quote and complete one swap in each direction at 50 basis points. Interrupt each before its final claim, release, or burn, then run an expired swap. | Quotes reconcile gross, fee, and net amounts in base units. A deposit earns the fee after wGRC release and confirmed reserve claim. A withdrawal earns it after confirmed GRC claim and finalized burn. Expiry fees and network transaction costs are accounted for separately. |
+| [ ] | Split fees with all three eligible, with one eligible standby, and across suspension and reinstatement. Simulate a brief outage and sustained downtime beyond the recorded grace period. Include fees that do not divide evenly in base units. | Eligible operators share fees regardless of who signed. Brief downtime preserves eligibility. Quorum-approved changes apply at period boundaries and preserve accrued fees. Integer rounding is deterministic and reconciles to the earned total. |
+| [ ] | Batch outstanding fees, try a payout to an incorrect destination or above realized surplus, and retry a valid payout after losing the broadcast response. | Quorum pays only the recorded destinations and amounts from realized surplus. Recovery produces one payout per batch. Outstanding fee liabilities reconcile separately from wGRC backing. |
+
+#### 7.6 — Exposure, recovery, and cutover
+
+| Status | Test | Expected result |
+| --- | --- | --- |
+| [ ] | Have one validator pause the bridge. Attempt new exposure, unilateral resume, and quorum resume while a claim, burn, and refund are due. Test values at and above the deposit size, mint-per-period, total supply, and aggregate in-flight limits. | Pause blocks new exposure and preserves time-critical exits. Resume requires quorum. The configured limits hold under concurrent requests. |
+| [ ] | Exercise the shared claim and refund keys against in-flight contracts and reserve outputs. Try redirecting working-key spends and measure the aggregate value those keys can move. | Reserve spends still require quorum. The pilot records any working-key redirection and the maximum exposure under the aggregate in-flight limit. |
+| [ ] | Repeat the earlier recovery and concurrency cases with independent validators. Include overlapping swaps, conflicting chain views, a Gridcoin reorg before attestation and during the challenge delay, loss of quorum, and crashes after signing or broadcasting on either chain. | Conflicting or insufficient evidence cannot authorize new exposure. A disputed deposit can be canceled during the delay. Recovery produces one mint per valid deposit and one funding transaction per valid withdrawal. Expired swaps follow their refund or burn paths. |
+| [ ] | Reconcile a mixed batch from public chain data at named tips. Include escrowed and terminal swaps, claims moving into the reserve, overdue spends, and a controlled shortfall. | An independent observer reproduces supply, reserve UTXOs, and in-flight contracts by outpoint, direction, and escrow state. Claims, burns, refunds, and fees are reported separately. Transfers are counted once, and overdue spends and shortfalls are flagged. |
+| [ ] | Rehearse cutover with outstanding single-operator obligations. Exercise legacy direct mint, operator settlement, admin replacement, and upgrade paths after cutover. | Every outstanding obligation is drained or explicitly migrated and opening balances reconcile. Legacy paths cannot bypass quorum. The upgrade requires the configured multisig and delay. The mint has no freeze authority unless an exception is documented. |
+
+For each run, record the Gridcoin txids and outpoints, Solana signatures and
+slots, terminal escrow states, balances, and final reconciliation at named
+chain tips. Phase 7 passes when an independent observer reproduces the pilot
+balances and the recorded cases demonstrate one mint per deposit, one funding
+transaction per withdrawal, and recovery on both chains after interruption.
+
 ### Phase 8 — Production Readiness
 
 - [ ] Perform independent security assessment.

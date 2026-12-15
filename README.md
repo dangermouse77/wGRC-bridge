@@ -789,11 +789,11 @@ and deployment approval belong to Phase 8.
 
 #### 7.1 — Define the swap and its trust boundaries
 
-- [ ] Specify one Solana escrow per secret hash `H = SHA256(s)`, across both
+- [x] Specify one Solana escrow per secret hash `H = SHA256(s)`, across both
   directions. Record the amount in base units, recipient, direction, deadlines,
   and terminal outcome. Keep replay protection after settlement or account
   cleanup. Also consume each deposit outpoint (Gridcoin txid and output index)
-  at most once.
+  at most once. See [HTLC swap escrow and replay protection](docs/swap-escrow.md).
 - [ ] Specify the exact bytes validators approve. Bind the protocol version,
   both networks, bridge instance, validator-set version, and all swap terms,
   including the Gridcoin contract and outpoint for a funded deposit. Bind the

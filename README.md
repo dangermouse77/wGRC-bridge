@@ -799,11 +799,12 @@ and deployment approval belong to Phase 8.
   including the Gridcoin contract and outpoint for a funded deposit. Bind the
   Solana recipient to the depositor's authenticated intent so an observer
   cannot redirect a public deposit. See [HTLC swap approvals v1](docs/swap-approvals.md).
-- [ ] The user knows the secret and funds first, with the later wall-clock
+- [x] The user knows the secret and funds first, with the later wall-clock
   deadline `T1`. The bridge funds second, with the earlier deadline `T2`.
   Set the gap in hours and define minimum time remaining before either funding
   step. Budget for confirmations, the deposit challenge window, delayed
-  observations, and transaction inclusion. Test the exact expiry boundaries.
+  observations, and transaction inclusion. See the [HTLC timing policy and
+  boundary checks](docs/swap-timing.md).
 - [ ] Pin and exercise a Gridcoin test build supporting two-party `createhtlc`,
   standard `claimhtlc` and `refundhtlc` spends, and the exact 32-byte Gridcoin
   claim rule from #3633. Every validator and the user's wallet must use a build
@@ -874,11 +875,11 @@ and deployment approval belong to Phase 8.
 - [ ] The user's Gridcoin claim reveals the preimage. Anyone can submit it to
   `settle_withdrawal` to burn the escrowed wGRC. Test settlement with the
   revealed 32-byte preimage through the client and on-chain program.
-- [ ] If funding never happens, the user recovers wGRC after `T1`, less a
-  small published expiry fee. If a funded HTLC goes unclaimed, refund the GRC
-  to the reserve after `T2` and allow the same wGRC expiry path. Specify fee
-  accounting and test a late Gridcoin claim racing the refund. A deadline
-  makes a refund eligible to spend the output. Verify which spend confirmed.
+- [ ] At or after `T1`, refund wGRC less a small published expiry fee when
+  no funding proposal was authorized, or quorum confirms that the authorized
+  Gridcoin funding was refunded to the reserve or can no longer confirm.
+  Specify fee accounting and test a late Gridcoin claim racing the refund,
+  including settlement after `T1`. See the [withdrawal expiry rules](docs/swap-timing.md#withdrawal-expiry).
 
 #### 7.5 — Collect and distribute operator fees
 

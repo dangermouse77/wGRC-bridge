@@ -794,11 +794,11 @@ and deployment approval belong to Phase 8.
   and terminal outcome. Keep replay protection after settlement or account
   cleanup. Also consume each deposit outpoint (Gridcoin txid and output index)
   at most once. See [HTLC swap escrow and replay protection](docs/swap-escrow.md).
-- [ ] Specify the exact bytes validators approve. Bind the protocol version,
+- [x] Specify the exact bytes validators approve. Bind the protocol version,
   both networks, bridge instance, validator-set version, and all swap terms,
   including the Gridcoin contract and outpoint for a funded deposit. Bind the
   Solana recipient to the depositor's authenticated intent so an observer
-  cannot redirect a public deposit.
+  cannot redirect a public deposit. See [HTLC swap approvals v1](docs/swap-approvals.md).
 - [ ] The user knows the secret and funds first, with the later wall-clock
   deadline `T1`. The bridge funds second, with the earlier deadline `T2`.
   Set the gap in hours and define minimum time remaining before either funding

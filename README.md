@@ -779,7 +779,7 @@ the SlotHashes sysvar using the upgraded IDL.
 ### Phase 7 - Multioperator Bridge
 
 Implement James C. Owens's [multi-operator bridge design](DESIGN-MULTI-OPERATOR.md)
-on Gridcoin Testnet and Solana Devnet. Keep the mint-authority PDA, supply cap,
+on Gridcoin Testnet and Solana Devnet. Keep the mint-authority on the Solana Smart Contract PDA (Program Derived Address), supply cap,
 chain watchers, recovery logic, and [single-operator validation cases](VALIDATION.md).
 Build quorum authorization first. The first end-to-end milestone is a confirmed
 Gridcoin deposit that two independent validators approve, the user claims on

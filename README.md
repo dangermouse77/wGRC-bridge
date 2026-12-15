@@ -810,7 +810,8 @@ and deployment approval belong to Phase 8.
   claim rule from #3633. Every validator and the user's wallet must use a build
   that includes #3633 because it changes the HTLC address for the same swap
   terms. Record the tested revision, relay behavior, and confirmation policy
-  before an end-to-end run.
+  before an end-to-end run. The source pin and validation steps are in the
+  [Gridcoin HTLC pilot runbook](runbooks/gridcoin-htlc-pilot.md).
 - [ ] In both directions, generate a fresh random 32-byte secret `s` and hash
   exactly those bytes. Require exactly 32 bytes on Solana for deposit release
   and withdrawal settlement. Test that both instructions accept a matching

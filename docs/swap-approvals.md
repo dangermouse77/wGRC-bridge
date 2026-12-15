@@ -1,0 +1,95 @@
+# HTLC swap approvals v1
+
+Validators sign the 32 raw bytes of `SHA256(payload)` with their configured
+Solana Ed25519 attester keys. Encode the fields below in order, with no padding,
+length prefixes, or trailing bytes. Integer fields are little-endian. Signed
+integers use two's complement. Keys and digests are raw bytes.
+
+## Common prefix
+
+| Field | Encoding |
+| --- | --- |
+| Domain | 9 ASCII bytes, `wGRC-swap` |
+| Protocol version | `u16`, value 1 |
+| Action | `u8`, 1 for deposit mint, 2 for withdrawal funding |
+| Gridcoin genesis hash | 32 bytes, decoded from RPC hex in display order |
+| Solana genesis hash | 32 bytes, decoded from base58 |
+| Solana program ID | 32 bytes |
+| Bridge configuration PDA | 32 bytes |
+| wGRC mint | 32 bytes |
+| Validator-set version | `u64` |
+| Secret hash | 32 bytes, `SHA256(preimage)` |
+| Gross amount | `u64`, base units |
+| Net amount | `u64`, base units |
+| Successful-swap fee | `u16`, basis points |
+| T1 | `i64`, user-funded leg's Unix deadline in seconds |
+| T2 | `i64`, bridge-funded leg's Unix deadline in seconds |
+
+The prefix is 246 bytes. Treat the genesis hashes as pinned bridge
+configuration values. Require both clients and validators to check them
+against their RPC networks. The program checks the prefix against the bridge
+configuration and applies the fee and deadline rules for the action.
+
+## Deposit mint
+
+Append these fields in order. The full payload is 412 bytes.
+
+| Field | Encoding |
+| --- | --- |
+| Solana recipient wallet | 32 bytes |
+| Gridcoin HTLC claim public key | 33-byte compressed secp256k1 key |
+| Gridcoin HTLC refund public key | 33-byte compressed secp256k1 key |
+| Funding txid | 32 bytes, decoded from RPC hex in display order |
+| Funding output index | `u32`, zero-based |
+| Gridcoin redeem-script commitment | 32 bytes, `SHA256(raw redeem script)` |
+
+The depositor signs `SHA256(ASCII("wGRC-depositor") || payload)` using the
+private key corresponding to the HTLC refund public key. Encode the signature
+as the 32-byte big-endian ECDSA `r` followed by the 32-byte big-endian `s`.
+Require low-S and verify against the refund public key. The depositor signs
+after the funding txid and output index are known. Validators verify this
+signature before attesting and independently reconstruct the redeem script
+from the claim key, refund key, secret hash, and T1. They check the commitment
+and the actual confirmed, unspent output, including its script and gross
+value. Substituting the recipient changes the signed digest.
+
+## Withdrawal funding
+
+Append these fields in order. The full payload is 444 bytes.
+
+| Field | Encoding |
+| --- | --- |
+| Solana withdrawal escrow PDA | 32 bytes |
+| Solana withdrawal refund owner | 32 bytes |
+| Gridcoin HTLC claim public key | 33-byte compressed secp256k1 key |
+| Gridcoin HTLC refund public key | 33-byte compressed secp256k1 key |
+| Gridcoin redeem-script commitment | 32 bytes, `SHA256(raw redeem script)` |
+| Funding HTLC output index | `u32`, zero-based |
+| Unsigned Gridcoin funding transaction commitment | 32 bytes, `SHA256(raw unsigned transaction)` |
+
+Use the exact Gridcoin wire serialization produced by the pinned Gridcoin
+build for the unsigned proposal, with every input script empty and no
+signature or witness data. Hash the bytes decoded from transaction hex.
+This commits to the transaction version, input outpoints and order, sequences,
+all output scripts and amounts in order, and locktime. Validators compare the
+payload with the finalized Solana escrow and check the proposed transaction,
+including the net HTLC amount, reserve change, and network fee, before
+attesting or signing any reserve input. Reconstruct the redeem script using T2.
+Reserve input signatures use native Gridcoin transaction signing. They are
+separate from validator attestations.
+
+## Quorum verification
+
+Count distinct keys in the named validator-set version over the same digest.
+For a deposit, the Solana program must construct or validate the full payload
+from the instruction accounts and arguments and verify the attester signatures
+before minting. Before reserve signing, withdrawal validators must verify that
+the same funding digest has quorum and is recorded as the sole authorized
+proposal for that escrow. Retries use the recorded proposal. The escrow and
+outpoint records enforce one-time use independently of signature verification.
+
+Use fixtures that change one field at a time, including either network, action,
+validator version, recipient, deposit output index, and withdrawal change
+output. Check that each mutation changes the digest and invalidates the original
+approval. Include a depositor signature for a different recipient, a repeated
+attester, and an otherwise valid approval from a previous validator set.

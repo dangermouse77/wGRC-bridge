@@ -68,8 +68,13 @@ match, and live claim and refund results are recorded.
   that `gridtestbridge2` and `gridtestbridge3` returned the same redeem script
   as `gridtestbridge1` using the same explicit public keys, hash, and timeout
   despite using different wallets. No GRC was sent for this probe.
-- [ ] Repeat the unfunded comparison on the user's wallet and verify that
-  reversing the two public keys changes the script and address.
+- [x] Reversed-key probe on the three operator VMs. With the same dummy hash
+  and timeout `1797497604`, all three returned the same reversed redeem
+  script and address `2N4nMoGBNiUftbwU9DNaHbGmJ7JP3xuNiTo`. Both differ
+  from the original probe, and the RPC returned the expected swapped
+  sender and receiver keys.
+- [ ] Repeat the unfunded comparison and reversed-key probe on the user's
+  wallet.
 - [ ] Record each running binary's provenance and local HTLC test results.
 - [ ] Confirm a 32-byte claim and observe the spend on a second node before
   confirmation.

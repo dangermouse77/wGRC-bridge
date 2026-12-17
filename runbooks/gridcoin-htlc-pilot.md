@@ -11,8 +11,9 @@ the standard-input policy change, and the 5.5.3.1-testnet release commit.
 · [Standard-input policy](https://github.com/gridcoin-community/Gridcoin-Research/pull/3610)
 
 The upstream [CMake Functional Tests run](https://github.com/gridcoin-community/Gridcoin-Research/actions/runs/47742548170)
-passed at this revision. Pilot binary builds and live Testnet relay verification
-are pending.
+passed at this revision. The three operator VMs passed the unfunded
+redeem-script comparison. See the [pilot validation record](#pilot-validation-record)
+for the remaining checks.
 
 ## Build and run the upstream HTLC tests
 
@@ -60,3 +61,29 @@ and both test results alongside the binaries.
 
 Keep the Phase 7.1 validation open until the pilot binary hashes, contract
 match, and live claim and refund results are recorded.
+
+## Pilot validation record
+
+- [x] Three-operator unfunded redeem-script comparison. The operator reported
+  that `gridtestbridge2` and `gridtestbridge3` returned the same redeem script
+  as `gridtestbridge1` using the same explicit public keys, hash, and timeout
+  despite using different wallets. No GRC was sent for this probe.
+- [ ] Repeat the unfunded comparison on the user's wallet and verify that
+  reversing the two public keys changes the script and address.
+- [ ] Record each running binary's provenance and local HTLC test results.
+- [ ] Confirm a 32-byte claim and observe the spend on a second node before
+  confirmation.
+- [ ] Record rejection of a correct 31-byte preimage for a separate contract.
+- [ ] For that unclaimed output, record the early refund rejection, then
+  observe relay and confirmation of the eligible refund.
+
+The reference output from `gridtestbridge1` used timeout `1797497604`, a
+32-byte dummy hash ending in `01` with all preceding bytes zero, and address
+`2Mux4etCQyk2X6BUXRVkDRHg6yeBzijmxFP`. The script begins with
+`6382012088`, the claim branch's 32-byte size check.
+
+```text
+Claim public key:  02818be49ef0abeb6260d13b2eb149dd123906733946c39cfc16de480e713a7dfc
+Refund public key: 0296dc1ee7cf9aeeb7b27625b6e2cb3c7a52a96d87e0cfc72e60bc91c34adde682
+Redeem script:     6382012088a8200000000000000000000000000000000000000000000000000000000000000001882102818be49ef0abeb6260d13b2eb149dd123906733946c39cfc16de480e713a7dfcac670404a3236bb175210296dc1ee7cf9aeeb7b27625b6e2cb3c7a52a96d87e0cfc72e60bc91c34adde682ac68
+```

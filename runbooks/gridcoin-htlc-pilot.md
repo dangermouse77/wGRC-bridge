@@ -47,7 +47,10 @@ and both test results alongside the binaries.
    with identical inputs on every node. Compare the returned redeem script
    bytes and P2SH address. Repeat with the same keys reversed and verify the
    result differs. Save the original redeem script before funding.
-3. Fund a small Testnet HTLC and wait for six confirmations. Run
+3. Fund a small Testnet HTLC and wait for six confirmations. Register the
+   exact redeem script in the claim wallet with
+   `addredeemscript <redeem_script_hex>` if the wallet does not have it.
+   Check that the returned P2SH address matches the funded output. Run
    `claimhtlc <txid> <vout> <preimage_hex> <destination>` from the claim wallet
    using the correct 32-byte preimage. Record the spend txid and confirm
    acceptance by a second node and eventual confirmation on all three.
@@ -76,8 +79,9 @@ match, and live claim and refund results are recorded.
 - [ ] Repeat the unfunded comparison and reversed-key probe on the user's
   wallet.
 - [ ] Record each running binary's provenance and local HTLC test results.
-- [ ] Confirm a 32-byte claim and observe the spend on a second node before
+- [x] Confirm a 32-byte claim and observe the spend on a second node before
   confirmation.
+- [ ] Record the confirmed claim's depth on the other operator nodes.
 - [ ] Record rejection of a correct 31-byte preimage for a separate contract.
 - [ ] For that unclaimed output, record the early refund rejection, then
   observe relay and confirmation of the eligible refund.
@@ -92,3 +96,19 @@ Claim public key:  02818be49ef0abeb6260d13b2eb149dd123906733946c39cfc16de480e713
 Refund public key: 0296dc1ee7cf9aeeb7b27625b6e2cb3c7a52a96d87e0cfc72e60bc91c34adde682
 Redeem script:     6382012088a8200000000000000000000000000000000000000000000000000000000000000001882102818be49ef0abeb6260d13b2eb149dd123906733946c39cfc16de480e713a7dfcac670404a3236bb175210296dc1ee7cf9aeeb7b27625b6e2cb3c7a52a96d87e0cfc72e60bc91c34adde682ac68
 ```
+
+### Funded 32-byte claim
+
+| Evidence | Observed result |
+| --- | --- |
+| Funding outpoint | `1465ade90fcfba38fff1f03107d14c638721e0b66497f4e8e9c60c7e0f32ddf7:1` |
+| Funded output | 1.00000000 Testnet GRC to `2MuhL9SoSyU8CEm9S1nvDG3dMtyLTT5YjhG` |
+| Funding depth before claim | 27 confirmations on `gridtestbridge1` |
+| Claim transaction | `130d522b63fb27defb746ce7dfea15bb99447c95dd056de2b9b614a981314a1b` |
+| Pre-confirmation relay | Claim txid observed in `getrawmempool` on `gridtestbridge3` |
+| Confirmed receipt | 0.99900000 Testnet GRC to `n18WaYskEz8wRzXryeyfgxauYxXqCNQ3TH` at 13 confirmations on `gridtestbridge2` |
+
+The initial claim on `gridtestbridge2` returned RPC error `-4` because its
+wallet lacked the redeem script. Importing the original script with
+`addredeemscript` returned the funded P2SH address. Retrying `claimhtlc`
+against the same outpoint succeeded.

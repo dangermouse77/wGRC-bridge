@@ -82,9 +82,9 @@ match, and live claim and refund results are recorded.
 - [x] Confirm a 32-byte claim and observe the spend on a second node before
   confirmation.
 - [ ] Record the confirmed claim's depth on the other operator nodes.
-- [ ] Record rejection of a correct 31-byte preimage for a separate contract.
-- [ ] For that unclaimed output, record the early refund rejection, then
-  observe relay and confirmation of the eligible refund.
+- [x] Record rejection of a correct 31-byte preimage for a separate contract.
+- [x] Record the early refund rejection for the unclaimed output.
+- [ ] Observe relay and confirmation of the refund once the lock is eligible.
 
 The reference output from `gridtestbridge1` used timeout `1797497604`, a
 32-byte dummy hash ending in `01` with all preceding bytes zero, and address
@@ -112,3 +112,20 @@ The initial claim on `gridtestbridge2` returned RPC error `-4` because its
 wallet lacked the redeem script. Importing the original script with
 `addredeemscript` returned the funded P2SH address. Retrying `claimhtlc`
 against the same outpoint succeeded.
+
+### Rejected 31-byte claim
+
+The operator reported funding 77 Testnet GRC to
+`2N6Fw31YQeLe4K2X6v3Cce14Dea4Bgendo7` in transaction
+`a770a14e29d87fdd1f04eed21a75b56277100ce650d059fbd78d2c160b245c72`.
+After importing the redeem script on `gridtestbridge2`, the operator
+attempted to claim output 1 using the 31-byte preimage used to derive the
+contract hash. RPC returned error `-8`, “The preimage must be 32 bytes
+for this contract.” VM 3's mempool was empty afterward.
+
+The funding transaction showed 77 Testnet GRC at output index `1` and
+11 confirmations. On `gridtestbridge1`, `refundhtlc` against that outpoint
+returned RPC error `-25`, “HTLC timeout has not yet passed.” The node
+reported current time `1797597685` and timeout `1797682688`
+(2026-12-19 12:18:08 UTC). The eligible refund and its relay and
+confirmation checks remain open.

@@ -820,8 +820,9 @@ and deployment approval belong to Phase 8.
     to VM 3 and reached 42 confirmations on VM 1.
   - [x] Verify both spends reached at least six confirmations on all three
     operator nodes, with matching block hashes for each spend.
-  - [ ] Compare both unfunded probes on the user's wallet and record running
-    binary provenance and local HTLC test results.
+  - [x] Verify the user's wallet matches the three operator VMs for both
+    unfunded probes.
+  - [ ] Record running binary provenance and local HTLC test results.
 - [ ] In both directions, generate a fresh random 32-byte secret `s` and hash
   exactly those bytes. Require exactly 32 bytes on Solana for deposit release
   and withdrawal settlement. Test that both instructions accept a matching

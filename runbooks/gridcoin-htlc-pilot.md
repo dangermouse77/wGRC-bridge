@@ -76,8 +76,9 @@ match, and live claim and refund results are recorded.
   script and address `2N4nMoGBNiUftbwU9DNaHbGmJ7JP3xuNiTo`. Both differ
   from the original probe, and the RPC returned the expected swapped
   sender and receiver keys.
-- [ ] Repeat the unfunded comparison and reversed-key probe on the user's
-  wallet.
+- [x] The user's wallet on `gridtestnet` matched the three operators'
+  redeem scripts and P2SH addresses for both key orders, using the same
+  dummy hash and timeout `1797497604`.
 - [ ] Record each running binary's provenance and local HTLC test results.
 - [x] Confirm a 32-byte claim and observe the spend on a second node before
   confirmation.

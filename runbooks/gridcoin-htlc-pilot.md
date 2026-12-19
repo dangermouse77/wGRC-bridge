@@ -84,7 +84,8 @@ match, and live claim and refund results are recorded.
 - [ ] Record the confirmed claim's depth on the other operator nodes.
 - [x] Record rejection of a correct 31-byte preimage for a separate contract.
 - [x] Record the early refund rejection for the unclaimed output.
-- [ ] Observe relay and confirmation of the refund once the lock is eligible.
+- [x] Observe relay and confirmation of the refund once the lock is eligible.
+- [ ] Record the confirmed refund's depth on the other operator nodes.
 
 The reference output from `gridtestbridge1` used timeout `1797497604`, a
 32-byte dummy hash ending in `01` with all preceding bytes zero, and address
@@ -127,5 +128,17 @@ The funding transaction showed 77 Testnet GRC at output index `1` and
 11 confirmations. On `gridtestbridge1`, `refundhtlc` against that outpoint
 returned RPC error `-25`, “HTLC timeout has not yet passed.” The node
 reported current time `1797597685` and timeout `1797682688`
-(2026-12-19 12:18:08 UTC). The eligible refund and its relay and
-confirmation checks remain open.
+(2026-12-19 12:18:08 UTC). A second early attempt at `1797675300`
+returned the same error.
+
+### Funded HTLC refund
+
+After the lock became eligible, `gridtestbridge1` refunded the same
+outpoint with transaction
+`b7eaac99428f033dca3a26cc1ad97abe89a88a7d16cbc42c380e8c223f90fa8e`.
+`gridtestbridge3` observed the transaction in its mempool before
+confirmation. The refund credited 76.99900000 Testnet GRC to
+`mm428N1XjFRjmoJymdjqXMztg2omjdYe6k` in the refund wallet.
+`gridtestbridge1` reported inclusion in block
+`96f1b863b5deccf8f381a29777ab280d64370a23d5a52c92fefe695708713fba`
+and later reported 42 confirmations.

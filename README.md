@@ -783,9 +783,11 @@ on Gridcoin Testnet and Solana Devnet. Keep the mint-authority on the Solana Sma
 chain watchers, recovery logic, and [single-operator validation cases](VALIDATION.md).
 Build quorum authorization first. The first end-to-end milestone is a confirmed
 Gridcoin deposit that two independent validators approve, the user claims on
-Solana, and a validator sweeps into the multisig reserve. Implement configurable
-**m-of-n** authorization and start the pilot at **2-of-3**. Production thresholds
-and deployment approval belong to Phase 8.
+Solana, and a validator sweeps into the multisig reserve. This implementation
+uses a **fixed 2-of-3 quorum** on Solana and a **2-of-3 Gridcoin multisig
+reserve**. Exactly three distinct validators are configured at deployment, and
+any two can authorize a quorum action. The signing set stays fixed for the
+lifetime of the deployment. Production deployment approval belongs to Phase 8.
 
 #### 7.1 — Define the swap and its trust boundaries
 
@@ -843,19 +845,16 @@ and deployment approval belong to Phase 8.
   durable local state. Each holds one Solana attester key and one Gridcoin
   reserve key. Create a 2-of-3 non-staking Gridcoin multisig reserve. Distribute
   the separate bridge claim and refund keys for in-flight HTLCs.
-- [ ] Replace the single mint operator with a versioned on-chain validator set.
-  Store `m` as the approval threshold and derive `n` from the number of distinct
-  validator keys. Require `1 <= m <= n` and bound the set size to what the
-  program supports. Allow the current quorum to update both the threshold and
-  membership atomically. The program counts distinct authorized signers over
-  identical terms and rejects approvals from older configuration versions
-  for new actions. Test a threshold and membership change during the pilot.
-- [ ] Define how outstanding swaps complete during rotation. A Solana
-  configuration change leaves existing Gridcoin reserve outputs under their
-  original spending policy. Coordinate a change in Gridcoin reserve membership
-  or threshold with a transfer to the new multisig under the old policy.
+- [ ] Initialize the Solana bridge with exactly three distinct validator keys.
+  Require at least two distinct configured validators to approve identical
+  terms. Bind approvals to the bridge deployment and its validator-set
+  version.
+- [ ] Rehearse signer replacement as a deployment migration. Pause new
+  swaps, reconcile outstanding swaps and reserve balances, and move reserve
+  funds to the new 2-of-3 multisig with two signatures under the existing
+  spending policy.
 - [ ] Exercise the quorum before enabling escrow funding. One signer, a repeated
-  signer, mixed proposals, and approvals from an old set must all fail. Two
+  signer, mixed proposals, and approvals for another deployment must all fail. Two
   matching approvals must succeed with the third validator offline. Retrying
   through another coordinator must produce the same on-chain outcome.
 
@@ -924,16 +923,16 @@ in either direction.
   separately. Successful-swap fees and withdrawal expiry fees follow their
   own rules.
 - [ ] Split each earned fee equally among all validators eligible for that
-  fee period. When all `n` validators are eligible, each earns `1/n` of the
-  fee. Eligibility pays for operator coverage regardless of which validators
+  fee period. When all three validators are eligible, each earns one third of
+  the fee. Eligibility pays for operator coverage regardless of which validators
   sign an individual swap.
 - [ ] Define a grace period and evidence of sustained downtime. A brief
   outage or missed signature has no effect on eligibility. After the grace
   period, the current quorum can suspend eligibility starting with the next
   fee period. Restore eligibility by quorum after the operator demonstrates
   it can observe both chains and respond to signing requests. Honor accrued
-  fees under the recorded period snapshot. Handle signing membership,
-  threshold changes, and any reserve migration through validator rotation.
+  fees under the recorded period snapshot. Fee eligibility affects payouts
+  only. Quorum actions continue to require two of the three configured keys.
 - [ ] Test a full split with all operators eligible, continued payment to an
   eligible standby operator, and suspension and reinstatement across fee
   period boundaries. Verify previously accrued shares survive each change.

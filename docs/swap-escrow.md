@@ -14,6 +14,22 @@ the same swap address space. For the outpoint, decode the 64-character
 Gridcoin RPC txid into 32 bytes in display order and encode the zero-based
 output index as an unsigned 32-bit little-endian integer.
 
+## Preimage validation
+
+The client generates a fresh 32-byte preimage for each swap with
+[`createHtlcSecret`](../clients/htlc-preimage.mjs). Hash the raw bytes,
+including leading zeroes. For a Gridcoin RPC that takes hex, encode the
+preimage as 64 hex characters and decode hex back to bytes before hashing
+or submitting the preimage to Solana.
+
+Both Solana HTLC instructions must reject preimages of any length other
+than 32 and compare SHA-256 of the submitted bytes with the escrow hash
+before moving tokens or changing the outcome. For each instruction, test
+acceptance of a matching 32-byte preimage and rejection of an incorrect
+32-byte preimage. Also test rejection of 31-byte and 33-byte preimages
+against escrows whose stored hashes match those bytes. Verify failed
+instructions leave balances and escrow state intact.
+
 ## Swap record
 
 | Field | Representation and meaning |

@@ -829,6 +829,11 @@ and deployment approval belong to Phase 8.
   and withdrawal settlement. Test that both instructions accept a matching
   32-byte preimage and reject preimages of other lengths. Verify that
   `claimhtlc` also rejects preimages of other lengths.
+  - [x] Add and test shared client-side 32-byte secret generation and hashing.
+  - [x] Verify Gridcoin accepts a matching 32-byte claim and rejects a matching
+    31-byte preimage.
+  - [ ] Wire the shared helper into both HTLC clients and verify the matching
+    hash and exact length in both Solana HTLC instructions.
 
 #### 7.2 — Establish independent validators and quorum custody
 

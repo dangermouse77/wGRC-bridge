@@ -812,6 +812,15 @@ and deployment approval belong to Phase 8.
   terms. Record the tested revision, relay behavior, and confirmation policy
   before an end-to-end run. The source pin and validation steps are in the
   [Gridcoin HTLC pilot runbook](runbooks/gridcoin-htlc-pilot.md).
+  - [x] All three operator VMs produced matching unfunded redeem scripts
+    for identical inputs and agreed on the result with the keys reversed.
+  - [x] A valid 32-byte claim relayed to VM 3 and reached 13 confirmations
+    on VM 2. A matching 31-byte preimage on a separate contract was rejected.
+  - [x] The refund was rejected before the timeout. Once eligible, it relayed
+    to VM 3 and reached 42 confirmations on VM 1.
+  - [ ] Compare both unfunded probes on the user's wallet, record running
+    binary provenance and local HTLC test results, and verify both spends
+    reached at least six confirmations on every operator node.
 - [ ] In both directions, generate a fresh random 32-byte secret `s` and hash
   exactly those bytes. Require exactly 32 bytes on Solana for deposit release
   and withdrawal settlement. Test that both instructions accept a matching

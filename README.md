@@ -822,7 +822,10 @@ and deployment approval belong to Phase 8.
     operator nodes, with matching block hashes for each spend.
   - [x] Verify the user's wallet matches the three operator VMs for both
     unfunded probes.
-  - [ ] Record running binary provenance and local HTLC test results.
+  - [x] Verify the three running operator binaries match the pinned build
+    artifact and record passing local upstream HTLC tests.
+  - [ ] Verify the replacement `gridtestnet` wallet build includes #3633
+    and repeat both unfunded probes against that running binary.
 - [ ] In both directions, generate a fresh random 32-byte secret `s` and hash
   exactly those bytes. Require exactly 32 bytes on Solana for deposit release
   and withdrawal settlement. Test that both instructions accept a matching

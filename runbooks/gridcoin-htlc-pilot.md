@@ -79,7 +79,10 @@ match, and live claim and refund results are recorded.
 - [x] The user's wallet on `gridtestnet` matched the three operators'
   redeem scripts and P2SH addresses for both key orders, using the same
   dummy hash and timeout `1797497604`.
-- [ ] Record each running binary's provenance and local HTLC test results.
+- [x] Record the pinned operator build, all three running binary hashes,
+  and passing local upstream HTLC tests.
+- [ ] Verify source provenance for the replacement `gridtestnet` wallet
+  build and repeat both unfunded probes after the upgrade.
 - [x] Confirm a 32-byte claim and observe the spend on a second node before
   confirmation.
 - [x] Record the confirmed claim's depth on the other operator nodes.
@@ -155,3 +158,25 @@ and later reported 42 confirmations.
 These counts were observed at different times. All three nodes reported
 claim block `da10cc02f3f92d198f46b1e0ad1d6262dfc3f42df86be615669d3845f7ec4b90`
 and refund block `96f1b863b5deccf8f381a29777ab280d64370a23d5a52c92fefe695708713fba`.
+
+### Build provenance and local tests
+
+On `gridtestbridge1`, the source checkout was at
+`a84c3f1f782bd0e6102ad6e0ee103ff4e2bbbda8` with no tracked changes.
+The build reported `v5.5.3.2-a84c3f1f782b`. The `htlc_tests` suite
+passed all 15 cases, and `rpc_htlc.py` passed. Both commands exited with
+status 0.
+
+The artifact `build/bin/gridcoinresearchd` and the running Testnet daemon
+on each of `gridtestbridge1`, `gridtestbridge2`, and `gridtestbridge3`
+all had SHA-256
+`64bd6b6508d0f5f58d1d2c8a0fe7cf454e95df33d3961e64861c0c766dc71df7`.
+VMs 2 and 3 were cloned from VM 1.
+
+After the unfunded wallet checks, the operator installed an official
+Testnet build on `gridtestnet`. The running `gridcointestnetd` reports
+`v5.5.3.3-unk` and has SHA-256
+`28fa28a103cf8327b93eb6a390adf3fd9bf729d8fdad4b701eb543631d582608`.
+The earlier matching scripts describe the wallet build used at the time.
+Record the replacement build's release provenance and fresh probe results
+before closing the Gridcoin pilot.

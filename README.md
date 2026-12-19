@@ -833,7 +833,9 @@ and deployment approval belong to Phase 8.
   - [x] Verify Gridcoin accepts a matching 32-byte claim and rejects a matching
     31-byte preimage.
   - [ ] Wire the shared helper into both HTLC clients and verify the matching
-    hash and exact length in both Solana HTLC instructions.
+    hash and exact length in both Solana HTLC instructions. Complete and
+    test deposit release in Phase 7.3 and withdrawal settlement in Phase 7.4,
+    as each HTLC client and instruction becomes available.
 
 #### 7.2 — Establish independent validators and quorum custody
 

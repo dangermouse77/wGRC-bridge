@@ -818,9 +818,10 @@ and deployment approval belong to Phase 8.
     on VM 2. A matching 31-byte preimage on a separate contract was rejected.
   - [x] The refund was rejected before the timeout. Once eligible, it relayed
     to VM 3 and reached 42 confirmations on VM 1.
-  - [ ] Compare both unfunded probes on the user's wallet, record running
-    binary provenance and local HTLC test results, and verify both spends
-    reached at least six confirmations on every operator node.
+  - [x] Verify both spends reached at least six confirmations on all three
+    operator nodes, with matching block hashes for each spend.
+  - [ ] Compare both unfunded probes on the user's wallet and record running
+    binary provenance and local HTLC test results.
 - [ ] In both directions, generate a fresh random 32-byte secret `s` and hash
   exactly those bytes. Require exactly 32 bytes on Solana for deposit release
   and withdrawal settlement. Test that both instructions accept a matching

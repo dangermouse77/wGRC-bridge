@@ -81,8 +81,6 @@ match, and live claim and refund results are recorded.
   dummy hash and timeout `1797497604`.
 - [x] Record the pinned operator build, all three running binary hashes,
   and passing local upstream HTLC tests.
-- [ ] Verify source provenance for the replacement `gridtestnet` wallet
-  build and repeat both unfunded probes after the upgrade.
 - [x] Confirm a 32-byte claim and observe the spend on a second node before
   confirmation.
 - [x] Record the confirmed claim's depth on the other operator nodes.

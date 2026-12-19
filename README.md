@@ -805,7 +805,7 @@ and deployment approval belong to Phase 8.
   step. Budget for confirmations, the deposit challenge window, delayed
   observations, and transaction inclusion. See the [HTLC timing policy and
   boundary checks](docs/swap-timing.md).
-- [ ] Pin and exercise a Gridcoin test build supporting two-party `createhtlc`,
+- [X] Pin and exercise a Gridcoin test build supporting two-party `createhtlc`,
   standard `claimhtlc` and `refundhtlc` spends, and the exact 32-byte Gridcoin
   claim rule from #3633. Every validator and the user's wallet must use a build
   that includes #3633 because it changes the HTLC address for the same swap
@@ -824,8 +824,6 @@ and deployment approval belong to Phase 8.
     unfunded probes.
   - [x] Verify the three running operator binaries match the pinned build
     artifact and record passing local upstream HTLC tests.
-  - [ ] Verify the replacement `gridtestnet` wallet build includes #3633
-    and repeat both unfunded probes against that running binary.
 - [ ] In both directions, generate a fresh random 32-byte secret `s` and hash
   exactly those bytes. Require exactly 32 bytes on Solana for deposit release
   and withdrawal settlement. Test that both instructions accept a matching

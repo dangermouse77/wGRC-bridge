@@ -24,7 +24,7 @@ function legacyAmount(data) {
 async function solanaSnapshot(expectedMint) {
   const { unpackMint } = require("@solana/spl-token");
   const { PublicKey } = require("@solana/web3.js");
-  const program = devnetProgram();
+  const program = await devnetProgram();
   const { programId, idl, provider: { connection } } = program;
   const [mint] = PublicKey.findProgramAddressSync([Buffer.from("mint")], programId);
   assert.equal(mint.toBase58(), expectedMint, "Unexpected Devnet wGRC mint.");

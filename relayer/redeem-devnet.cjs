@@ -3,7 +3,7 @@ const { baseUnits, connectTestnet, resolveGridcoinAddress } = require("../script
 const { matchesReserveScript } = require("../scripts/reserve-balance.cjs");
 
 const HASH = /^[a-f0-9]{64}$/;
-const DEVNET_URL = "https://api.devnet.solana.com";
+const { devnetConnection } = require("../scripts/solana-devnet.cjs");
 const PROGRAM_ID = "AvqkRykFXfx31fDYnJq7kPkNpgiMA6LbknavHMvjz3Zy";
 
 function grc(units) {
@@ -139,16 +139,13 @@ async function main() {
   await require("./test-delay.cjs").testDelay(mode, request);
   const amount = BigInt(request.amountBaseUnits);
   const { AnchorProvider, Program } = require("@anchor-lang/core");
-  const { Connection, PublicKey } = require("@solana/web3.js");
+  const { PublicKey } = require("@solana/web3.js");
   const { getAccount, TOKEN_PROGRAM_ID, getAssociatedTokenAddressSync,
     createAssociatedTokenAccountIdempotentInstruction } = require("@solana/spl-token");
   const idl = require("../target/idl/wgrc_bridge.json");
-  assert.equal(process.env.ANCHOR_PROVIDER_URL, DEVNET_URL, "Redemption requires the public Solana Devnet RPC.");
+  assert.ok(process.env.ANCHOR_PROVIDER_URL, "Set ANCHOR_PROVIDER_URL for redemption.");
+  const connection = await devnetConnection();
   const environment = AnchorProvider.env();
-  const connection = new Connection(DEVNET_URL, {
-    commitment: "finalized",
-    fetch: (input, init) => fetch(input, { ...init, signal: AbortSignal.timeout(30_000) }),
-  });
   const provider = new AnchorProvider(connection, environment.wallet, {
     commitment: "finalized",
     preflightCommitment: "confirmed",

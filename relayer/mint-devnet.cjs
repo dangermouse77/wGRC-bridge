@@ -10,14 +10,14 @@ const {
 const { PublicKey, SystemProgram, Transaction } = require("@solana/web3.js");
 const idl = require("../target/idl/wgrc_bridge.json");
 
-const DEVNET_URL = "https://api.devnet.solana.com";
+const { devnetConnection } = require("../scripts/solana-devnet.cjs");
 const PROGRAM_ID = "AvqkRykFXfx31fDYnJq7kPkNpgiMA6LbknavHMvjz3Zy";
 const run = promisify(execFile);
 
 async function main() {
   const [mode, reserve, minimum, input, expectedMint, backingCheck] = process.argv.slice(2);
   assert.ok(mode === "mint" || mode === "verify", "Expected mint or verify mode.");
-  assert.equal(process.env.ANCHOR_PROVIDER_URL, DEVNET_URL, "Set the Solana Devnet RPC URL.");
+  assert.ok(process.env.ANCHOR_PROVIDER_URL, "Set ANCHOR_PROVIDER_URL for minting.");
   const lostMintResponse = process.env.WGRC_TEST_LOST_MINT_RESPONSE;
   if (lostMintResponse !== undefined) {
     assert.equal(lostMintResponse, "1", "Mint fault must be 1.");
@@ -29,14 +29,14 @@ async function main() {
   const depositId = Buffer.from(deposit.depositId, "hex");
   const recipient = new PublicKey(deposit.recipient);
   const amount = new BN(deposit.amountBaseUnits);
+  const connection = await devnetConnection();
   const environment = AnchorProvider.env();
-  const provider = new AnchorProvider(environment.connection, environment.wallet, {
+  const provider = new AnchorProvider(connection, environment.wallet, {
     commitment: "finalized",
     preflightCommitment: "confirmed",
   });
   const program = new Program(idl, provider);
   assert.equal(program.programId.toBase58(), PROGRAM_ID, "Unexpected Devnet bridge program.");
-  const { connection } = provider;
   const operator = provider.wallet.publicKey;
   const pda = (seed, ...seeds) =>
     PublicKey.findProgramAddressSync([Buffer.from(seed), ...seeds], program.programId)[0];

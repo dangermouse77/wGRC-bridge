@@ -98,23 +98,13 @@ async function main() {
       throw new PilotError(gridcoinFailure(error));
     }
   });
+  const { probeDevnet, DevnetError } = require("./solana-devnet.cjs");
   await check("Solana Devnet", async () => {
-    const url = "https://api.devnet.solana.com";
-    assert.equal(process.env.ANCHOR_PROVIDER_URL ?? url, url);
-    async function rpc(method, params) {
-      const response = await fetch(url, {
-        method: "POST", redirect: "error", signal: AbortSignal.timeout(15000),
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
-      });
-      assert.ok(response.ok);
-      return (await response.json()).result;
+    try { return await probeDevnet(); }
+    catch (error) {
+      if (error instanceof DevnetError) throw new PilotError(error.message);
+      throw error;
     }
-    const genesis = await rpc("getGenesisHash", []);
-    assert.equal(genesis, "EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG");
-    const slot = await rpc("getSlot", [{ commitment: "finalized" }]);
-    assert.ok(Number.isSafeInteger(slot) && slot > 0);
-    return { url, genesis, slot };
   });
 }
 main();

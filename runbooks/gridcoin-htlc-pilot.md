@@ -43,6 +43,40 @@ The three databases share one PostgreSQL server. All three relayers used
 `EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG`. Separate Solana RPCs
 and independent key custody remain unverified.
 
+### Separate Solana Devnet providers
+
+Use one provider per VM. The pilot accepts these HTTPS URL formats in
+`ANCHOR_PROVIDER_URL`. Replace KEY locally with the provider-issued key.
+
+| Relayer | Proposed Devnet URL |
+| --- | --- |
+| `solchaintest1` | `https://api.devnet.solana.com` |
+| `solchaintest2` | `https://devnet.helius-rpc.com/?api-key=KEY` |
+| `solchaintest3` | `https://solana-devnet.g.alchemy.com/v2/KEY` |
+
+Keep the URL in the relayer's private environment. For systemd edit the
+existing `ANCHOR_PROVIDER_URL=` line in `~/.config/wgrc-bridge/service.env`
+(mode 600). For a manual Bash session, use the following from the repo root.
+Paste the full URL when prompted. Run any manual relayer commands from
+that same shell. An unset variable defaults to the public endpoint in
+the pilot check and launcher.
+
+```bash
+read -rs -p 'Devnet HTTPS URL: ' ANCHOR_PROVIDER_URL
+printf '\n'
+export ANCHOR_PROVIDER_URL
+node scripts/check-pilot.cjs
+```
+
+Verify the reported host on each VM. The check verifies Devnet genesis,
+a finalized slot and a program account query. A zero account count alone
+does not establish whether the bridge is deployed. Run
+`node relayer/scan-solana.cjs 0 > /dev/null` to exercise the read-only
+watcher with the built IDL. Check its exit status. For an existing active
+systemd service, apply the new environment at the next controlled restart.
+Record the three hosts, timestamps, slots and watcher results before
+checking off separate endpoints. Keep URLs with keys out of logs and git.
+
 ## Pinned Gridcoin build
 
 Use source revision `a84c3f1f782bd0e6102ad6e0ee103ff4e2bbbda8`

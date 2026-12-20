@@ -1,8 +1,8 @@
 const assert = require("node:assert/strict");
 const { Program } = require("@anchor-lang/core");
-const { Connection, PublicKey } = require("@solana/web3.js");
+const { PublicKey } = require("@solana/web3.js");
 
-const DEVNET_URL = "https://api.devnet.solana.com";
+const { devnetConnection } = require("../scripts/solana-devnet.cjs");
 const PROGRAM_ID = "AvqkRykFXfx31fDYnJq7kPkNpgiMA6LbknavHMvjz3Zy";
 const ACCOUNT = "escrowWithdrawal";
 
@@ -52,14 +52,9 @@ function decodeWithdrawal(program, pubkey, account) {
   };
 }
 
-function devnetProgram() {
-  const endpoint = process.env.ANCHOR_PROVIDER_URL ?? DEVNET_URL;
-  assert.equal(endpoint, DEVNET_URL, "The Solana watcher requires the public Devnet RPC URL.");
+async function devnetProgram() {
   const idl = require("../target/idl/wgrc_bridge.json");
-  const connection = new Connection(endpoint, {
-    commitment: "finalized",
-    fetch: (input, init) => fetch(input, { ...init, signal: AbortSignal.timeout(30_000) }),
-  });
+  const connection = await devnetConnection();
   const program = new Program(idl, { connection });
   assert.equal(program.programId.toBase58(), PROGRAM_ID, "Unexpected Devnet bridge program.");
   return program;
@@ -68,7 +63,7 @@ function devnetProgram() {
 async function main() {
   const minimumSlot = Number(process.argv[2]);
   assert.ok(Number.isSafeInteger(minimumSlot) && minimumSlot >= 0, "Invalid minimum slot.");
-  console.log(JSON.stringify(await scanWithdrawals(devnetProgram(), minimumSlot)));
+  console.log(JSON.stringify(await scanWithdrawals(await devnetProgram(), minimumSlot)));
 }
 
 module.exports = { scanWithdrawals, decodeWithdrawal, devnetProgram };

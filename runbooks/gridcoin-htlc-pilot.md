@@ -1,5 +1,26 @@
 # Gridcoin HTLC pilot build
 
+## Operator inventory
+
+The operator reported configuring `bridge.dev.json` on all three relayer
+VMs. Each Gridcoin wallet returned the same 2-of-3 Testnet reserve address,
+`2N7g6xVPeq9u9vSVotRyDmC4qgk4msq2Exm`, from `addmultisigaddress`
+using the reserve keys in operator order.
+
+| Operator | Relayer and attester host | Gridcoin host | Database |
+| --- | --- | --- | --- |
+| 1 | `solchaintest1` | `gridtestbridge1` | `d_wgrcbridge_dev1` |
+| 2 | `solchaintest2` | `gridtestbridge2` | `d_wgrcbridge_dev2` |
+| 3 | `solchaintest3` | `gridtestbridge3` | `d_wgrcbridge_dev3` |
+
+| Operator | Solana attester public key | Gridcoin reserve public key |
+| --- | --- | --- |
+| 1 | `2FKpqMwdBNfgjtG44zSX1YmRa4g6qX4X8QQN7pJrtPLj` | `034d3a169c82702d6c445f58e70d019952e547b4906199e987debb5c9b1c12bd46` |
+| 2 | `8Qg9mq6ELuqvBisowZk6XBaU6uequBm6REFcqpBzEgoe` | `0274b1b7f67f5305a110e5d8409b43b0bd67e72a21f2deb54e347f77103ba3d25d` |
+| 3 | `Dtz7DybHkLbePzqcfDdVRKSVpTb7YBEuuGkUuvSBw34w` | `02df3a39191ab78c22909d63e1d375ad6b55e2cb088cce31c3f510c8d67c1978dd` |
+
+## Pinned Gridcoin build
+
 Use source revision `a84c3f1f782bd0e6102ad6e0ee103ff4e2bbbda8`
 for all three Gridcoin Testnet operators and the user's Gridcoin wallet.
 This is the merge commit for the exact 32-byte HTLC change. GitHub's

@@ -19,6 +19,30 @@ using the reserve keys in operator order.
 | 2 | `8Qg9mq6ELuqvBisowZk6XBaU6uequBm6REFcqpBzEgoe` | `0274b1b7f67f5305a110e5d8409b43b0bd67e72a21f2deb54e347f77103ba3d25d` |
 | 3 | `Dtz7DybHkLbePzqcfDdVRKSVpTb7YBEuuGkUuvSBw34w` | `02df3a39191ab78c22909d63e1d375ad6b55e2cb088cce31c3f510c8d67c1978dd` |
 
+## Relayer connectivity
+
+On 2026-12-20 the operator ran `node scripts/check-pilot.cjs` from the
+repository root on each relayer. All nine checks passed. Each relayer
+queried its assigned database and Gridcoin Testnet node from the inventory
+above and retrieved a finalized Solana Devnet slot.
+
+| Relayer | UTC start | Gridcoin height | Finalized Devnet slot |
+| --- | --- | ---: | ---: |
+| `solchaintest1` | 12:45:25 | 3370005 | 535146125 |
+| `solchaintest2` | 12:49:48 | 3370005 | 535147221 |
+| `solchaintest3` | 12:58:02 | 3370010 | 535149280 |
+
+Nodes 1 and 2 reported the same tip at height 3370005,
+`0b39c8593b8b1dc4450acfa17c6ba0015df39c8454015b058abe864592bd7599`.
+Node 3 was checked later and reported
+`1e8dab5ccecf0ee543629a38d5c8c96905484d44bdcdeff1a7f19c946ff3b6c4`
+at height 3370010. Its hash at 3370005 was not sampled.
+
+The three databases share one PostgreSQL server. All three relayers used
+`https://api.devnet.solana.com` and returned Devnet genesis
+`EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG`. Separate Solana RPCs
+and independent key custody remain unverified.
+
 ## Pinned Gridcoin build
 
 Use source revision `a84c3f1f782bd0e6102ad6e0ee103ff4e2bbbda8`

@@ -848,9 +848,11 @@ lifetime of the deployment. Production deployment approval belongs to Phase 8.
   - [x] Record three distinct attester and reserve public keys, configure the
     three relayer VMs, and confirm the same 2-of-3 reserve address on all
     Gridcoin nodes. See the [pilot operator inventory](runbooks/gridcoin-htlc-pilot.md#operator-inventory).
-  - [ ] Verify each relayer can reach its assigned database, Gridcoin node,
-    and Solana Devnet RPC. Verify independent reserve key custody and record
-    setup of the separate HTLC claim and refund keys.
+  - [x] Verify each relayer can reach its assigned database, Gridcoin node,
+    and Solana Devnet RPC. See the [connectivity results](runbooks/gridcoin-htlc-pilot.md#relayer-connectivity).
+  - [ ] Configure and verify separate Solana RPCs for the three validators.
+  - [ ] Verify independent reserve key custody.
+  - [ ] Record setup and distribution of the separate HTLC claim and refund keys.
 - [ ] Initialize the Solana bridge with exactly three distinct validator keys.
   Require at least two distinct configured validators to approve identical
   terms. Bind approvals to the bridge deployment and its validator-set

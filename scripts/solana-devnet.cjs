@@ -3,6 +3,35 @@ const GENESIS = "EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG";
 
 class DevnetError extends Error {}
 
+// Gateways may return JSON-RPC errors with HTTP 400 or HTTP 200. Never
+// print their raw messages, which can echo a credential-bearing URL.
+function rpcFailure(status, label, error) {
+  const code = error?.code;
+  const message = String(error?.message ?? (typeof error === "string" ? error : ""));
+  let reason = "";
+  if (/free tier|free plan|paid plan|upgrade|pay.as.you.go|subscription/i.test(message))
+    reason = "provider reported a plan restriction";
+  else if (code === -32601 || /method (not found|not supported|unavailable|disabled)/i.test(message))
+    reason = "method unavailable";
+  else if (code === -32016 || /minimum context slot/i.test(message))
+    reason = "minimum context slot not reached";
+  else if (code === -32602 || /invalid param|invalid argument/i.test(message))
+    reason = "invalid parameters";
+  else if (/rate limit|too many requests|throughput/i.test(message))
+    reason = "provider rate limit";
+  const field = ["dataSlice", "minContextSlot", "withContext", "encoding"].find(key => message.includes(key));
+  return new DevnetError(label + " HTTP " + status +
+    (Number.isInteger(code) ? " (RPC " + code + ")" : "") +
+    (reason ? " — " + reason : "") + (field ? " [" + field + "]" : ""));
+}
+
+async function httpFailure(response, label) {
+  const body = await response.text().catch(() => "");
+  let reply;
+  try { reply = JSON.parse(body); } catch { /* Plain-text gateway response. */ }
+  return rpcFailure(response.status, label, reply?.error ?? reply ?? body);
+}
+
 async function checkedDevnet(url = process.env.ANCHOR_PROVIDER_URL ?? PUBLIC) {
   // Keep the pilot restricted to known Devnet endpoints. Paths and queries
   // can contain API keys, so never include them in diagnostics.
@@ -19,11 +48,10 @@ async function checkedDevnet(url = process.env.ANCHOR_PROVIDER_URL ?? PUBLIC) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
       });
-      if (!response.ok) throw new DevnetError(`${host} ${method} HTTP ${response.status}`);
+      if (!response.ok) throw await httpFailure(response, host + " " + method);
       const reply = await response.json();
       if (reply.error || reply.result == null) {
-        const code = reply.error?.code;
-        throw new DevnetError(`${host} ${method} failed` + (Number.isInteger(code) ? ` (RPC ${code})` : ""));
+        throw rpcFailure(response.status, host + " " + method, reply.error);
       }
       return reply.result;
     } catch (error) {
@@ -43,7 +71,7 @@ async function probeDevnet() {
   const snapshot = await rpc("getProgramAccounts", [
     "AvqkRykFXfx31fDYnJq7kPkNpgiMA6LbknavHMvjz3Zy",
     { commitment: "finalized", minContextSlot: slot, withContext: true,
-      encoding: "base64", dataSlice: { offset: 0, length: 0 } },
+      encoding: "base64" },
   ]);
   if (!Array.isArray(snapshot.value) || !Number.isSafeInteger(snapshot.context?.slot) ||
       snapshot.context.slot < slot) throw new DevnetError("Invalid getProgramAccounts snapshot");
@@ -59,7 +87,7 @@ async function devnetConnection(url) {
       const response = await fetch(input, { ...init, redirect: "error", signal: AbortSignal.timeout(30000) })
         .catch(() => { throw new DevnetError(endpoint.host + " RPC connection failed"); });
       if (!response.ok && response.status !== 429)
-        throw new DevnetError(endpoint.host + " RPC HTTP " + response.status);
+        throw await httpFailure(response, endpoint.host + " RPC");
       return response;
     },
   });

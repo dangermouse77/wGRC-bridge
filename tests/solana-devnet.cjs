@@ -15,7 +15,9 @@ test("each Devnet provider serves the full probe without exposing credentials", 
     assert.equal(url, process.env.ANCHOR_PROVIDER_URL);
     assert.equal(options.redirect, "error");
     const { method, params } = JSON.parse(options.body);
-    if (method === "getProgramAccounts") assert.equal(params[1].minContextSlot, 17);
+    if (method === "getProgramAccounts") assert.deepEqual(params[1], {
+      commitment: "finalized", minContextSlot: 17, withContext: true, encoding: "base64",
+    });
     const result = { getGenesisHash: genesis, getSlot: 17,
       getProgramAccounts: { context: { slot: 18 }, value: [] } }[method];
     return Response.json({ result });
@@ -38,4 +40,18 @@ test("provider errors redact request URL and response body", async t => {
   t.mock.method(global, "fetch", async () => new Response(helius, { status: 401 }));
   await assert.rejects(checkedDevnet(helius), error =>
     error.message === "devnet.helius-rpc.com getGenesisHash HTTP 401");
+});
+
+test("Alchemy errors distinguish plan and parameter failures without revealing keys", async t => {
+  const errors = [
+    Response.json({ error: { code: -32602, message: "Invalid params: withContext " + alchemy } }, { status: 400 }),
+    new Response("Please upgrade your free tier " + alchemy, { status: 400 }),
+    Response.json({ error: { code: -32601, message: alchemy } }),
+  ];
+  t.mock.method(global, "fetch", async () => errors.shift());
+  for (const suffix of ["HTTP 400 (RPC -32602) — invalid parameters [withContext]",
+    "HTTP 400 — provider reported a plan restriction", "HTTP 200 (RPC -32601) — method unavailable"]) {
+    await assert.rejects(checkedDevnet(alchemy), error =>
+      error.message === "solana-devnet.g.alchemy.com getGenesisHash " + suffix);
+  }
 });

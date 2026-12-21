@@ -39,8 +39,10 @@ does not show that any wallet can spend the reserve by itself.
 - [x] Each operator reported signing the common challenge below. Local
   ECDSA verification of the signature bodies against the inventory public
   keys passed for all three matches and rejected all six mismatches.
-- [ ] Cross-check the compact signatures with Gridcoin `verifymessage` on
-  all three nodes and record the results.
+- [x] The operator reported `PASS (9/9)` from Gridcoin `verifymessage`
+  on `gridtestbridge1`, `gridtestbridge2`, and `gridtestbridge3`.
+  Each node accepted the three matching signature and address pairs and
+  rejected all six mismatches.
 - [ ] Review who can access the wallets, backups, VM snapshots and
   unlock credentials. Record any shared control over two or more keys.
 

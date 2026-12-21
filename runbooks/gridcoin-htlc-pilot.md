@@ -83,6 +83,35 @@ Expect true only on the diagonal. An RPC error is not a negative result.
 )
 ```
 
+## HTLC working keys
+
+The pilot shares two Gridcoin Testnet working keys across the three
+validators. The claim key collects incoming deposit HTLCs after the
+preimage is revealed. The refund key recovers outgoing withdrawal HTLCs
+after expiry. Keep both separate from all three reserve keys.
+
+Create one address per role on `gridtestbridge1` using the Testnet
+`gt` command. If setup has already started, recover the public addresses
+from the wallet records instead of generating replacements.
+
+```bash
+claim_address=$(gt getnewaddress 'wGRC-HTLC-Claim')
+refund_address=$(gt getnewaddress 'wGRC-HTLC-Refund')
+
+for address in "$claim_address" "$refund_address"; do
+  gt validateaddress "$address" | jq '{address, isvalid, ismine, pubkey, iscompressed}'
+done
+```
+
+- [ ] Record both public addresses and compressed public keys and confirm
+  that all five public keys are distinct.
+- [ ] Provision only the two working keys on the other two Gridcoin VMs
+  through a protected local import workflow. Copying a reserve wallet
+  or importing its backup would also transfer its reserve key.
+- [ ] Confirm both working keys can sign a fresh message on every VM.
+  Repeat the three reserve address checks on every VM to confirm that
+  each still reports ownership of only its assigned reserve key.
+
 ## Relayer connectivity
 
 On 2026-12-20 the operator ran `node scripts/check-pilot.cjs` from the

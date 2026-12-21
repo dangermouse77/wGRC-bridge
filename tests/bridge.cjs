@@ -59,6 +59,33 @@ test("mints wGRC once per deposit ID, locks and settles withdrawals, and refunds
   assert.ok(settings.admin.equals(admin));
   assert.ok(settings.mintOperator.equals(operator.publicKey));
   assert.equal(settings.paused, false);
+  const validatorSet = pda("validator_set", bridge.toBuffer());
+  const validators = Array.from({ length: 3 }, () => Keypair.generate().publicKey);
+  function initializeValidatorSet(keys, signer) {
+    const call = program.methods.initializeValidatorSet(keys).accountsStrict({
+      admin: signer?.publicKey ?? admin,
+      bridge,
+      validatorSet,
+      systemProgram: SystemProgram.programId,
+    });
+    return signer ? call.signers([signer]).rpc() : call.rpc();
+  }
+  await assert.rejects(initializeValidatorSet(validators, operator), /Unauthorized/);
+  for (const invalid of [validators[0], PublicKey.default, validatorSet]) {
+    await assert.rejects(
+      initializeValidatorSet([validators[0], validators[1], invalid]),
+      /InvalidValidatorSet/,
+    );
+  }
+  assert.equal(await connection.getAccountInfo(validatorSet, "confirmed"), null);
+  await initializeValidatorSet(validators);
+  const configured = await program.account.validatorSet.fetch(validatorSet, "confirmed");
+  assert.ok(configured.bridge.equals(bridge));
+  assert.equal(configured.version.toString(), "1");
+  assert.equal(configured.threshold, 2);
+  assert.deepEqual(configured.validators.map(key => key.toBase58()), validators.map(key => key.toBase58()));
+  await assert.rejects(initializeValidatorSet(validators));
+
   const supplyLimit = pda("supply_limit");
   await program.methods.initializeSupplyLimit().accountsStrict({
     admin, bridge, mint, supplyLimit, systemProgram: SystemProgram.programId,

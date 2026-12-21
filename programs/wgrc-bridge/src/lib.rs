@@ -197,6 +197,28 @@ pub mod wgrc_bridge {
     }
 
     /// Separate PDA preserves the layout of existing deployed Bridge accounts.
+    pub fn initialize_validator_set(
+        ctx: Context<InitializeValidatorSet>,
+        validators: [Pubkey; 3],
+    ) -> Result<()> {
+        for (index, validator) in validators.iter().enumerate() {
+            require!(
+                *validator != Pubkey::default()
+                    && validator.is_on_curve()
+                    && !validators[..index].contains(validator),
+                BridgeError::InvalidValidatorSet
+            );
+        }
+        ctx.accounts.validator_set.set_inner(ValidatorSet {
+            bridge: ctx.accounts.bridge.key(),
+            version: 1,
+            threshold: 2,
+            validators,
+        });
+        Ok(())
+    }
+
+    /// Separate PDA preserves the layout of existing deployed Bridge accounts.
     /// Minting fails closed until the administrator initializes this account.
     pub fn initialize_supply_limit(ctx: Context<InitializeSupplyLimit>) -> Result<()> {
         require!(ctx.accounts.mint.supply <= INITIAL_MAX_SUPPLY, BridgeError::CapBelowSupply);
@@ -397,6 +419,32 @@ pub struct TransferAdmin<'info> {
 }
 
 #[derive(Accounts)]
+pub struct InitializeValidatorSet<'info> {
+    #[account(mut)]
+    pub admin: Signer<'info>,
+    #[account(seeds = [b"bridge"], bump, has_one = admin @ BridgeError::Unauthorized)]
+    pub bridge: Account<'info, Bridge>,
+    #[account(
+        init,
+        payer = admin,
+        space = 8 + ValidatorSet::INIT_SPACE,
+        seeds = [b"validator_set", bridge.key().as_ref()],
+        bump
+    )]
+    pub validator_set: Account<'info, ValidatorSet>,
+    pub system_program: Program<'info, System>,
+}
+
+#[account]
+#[derive(InitSpace)]
+pub struct ValidatorSet {
+    pub bridge: Pubkey,
+    pub version: u64,
+    pub threshold: u8,
+    pub validators: [Pubkey; 3],
+}
+
+#[derive(Accounts)]
 pub struct InitializeSupplyLimit<'info> {
     #[account(mut)]
     pub admin: Signer<'info>,
@@ -493,4 +541,6 @@ pub enum BridgeError {
     SupplyCapExceeded,
     #[msg("Maximum supply cannot be lower than the current wGRC supply.")]
     CapBelowSupply,
+    #[msg("Use three distinct non-default on-curve validator public keys.")]
+    InvalidValidatorSet,
 }

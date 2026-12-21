@@ -19,6 +19,28 @@ using the reserve keys in operator order.
 | 2 | `8Qg9mq6ELuqvBisowZk6XBaU6uequBm6REFcqpBzEgoe` | `0274b1b7f67f5305a110e5d8409b43b0bd67e72a21f2deb54e347f77103ba3d25d` |
 | 3 | `Dtz7DybHkLbePzqcfDdVRKSVpTb7YBEuuGkUuvSBw34w` | `02df3a39191ab78c22909d63e1d375ad6b55e2cb088cce31c3f510c8d67c1978dd` |
 
+## Initialize the Solana validator set
+
+From the repository root on an Anchor 1.2.2 build host, run
+`anchor test --provider.cluster localnet`. The bridge test covers admin
+authorization, rejection of invalid keys, the recorded set and one-time
+initialization. Build the program and IDL from the same revision.
+
+After the program upgrade has been tested, use the existing Devnet
+upgrade procedure with the program upgrade authority. For initialization,
+set `ANCHOR_PROVIDER_URL` to a supported Devnet endpoint and
+`ANCHOR_WALLET` to the current bridge admin's local keypair path.
+
+```bash
+node scripts/initialize-validator-set.cjs --initialize
+node scripts/initialize-validator-set.cjs --check
+```
+
+The script uses the three attester addresses in the operator inventory in
+order and checks the finalized set. The on-chain account is created once
+with version 1 and threshold 2. Quorum enforcement for HTLC instructions
+is a separate implementation step.
+
 ## Reserve wallet ownership
 
 The operator reported the following Testnet `validateaddress` results.

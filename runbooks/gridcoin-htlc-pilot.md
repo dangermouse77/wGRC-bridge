@@ -46,6 +46,12 @@ does not show that any wallet can spend the reserve by itself.
 - [ ] Review who can access the wallets, backups, VM snapshots and
   unlock credentials. Record any shared control over two or more keys.
 
+The pilot operator reported that each relayer can access its corresponding
+Gridcoin VM and that the three reserve wallets have no passphrase. The
+same operator set up and can administer all six VMs. The wallets hold
+separate keys under shared administrative control. Administrative
+independence is unmet. Backup and snapshot access has yet to be reviewed.
+
 Run this in interactive Bash on each Gridcoin VM with the `gt` Testnet
 alias. Rows are signatures and columns are addresses in operator order.
 Expect true only on the diagonal. An RPC error is not a negative result.

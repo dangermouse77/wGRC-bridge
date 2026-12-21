@@ -19,6 +19,29 @@ using the reserve keys in operator order.
 | 2 | `8Qg9mq6ELuqvBisowZk6XBaU6uequBm6REFcqpBzEgoe` | `0274b1b7f67f5305a110e5d8409b43b0bd67e72a21f2deb54e347f77103ba3d25d` |
 | 3 | `Dtz7DybHkLbePzqcfDdVRKSVpTb7YBEuuGkUuvSBw34w` | `02df3a39191ab78c22909d63e1d375ad6b55e2cb088cce31c3f510c8d67c1978dd` |
 
+## Reserve wallet ownership
+
+The operator reported the following Testnet `validateaddress` results.
+Each row shows the individual address and the three wallets' `ismine`
+values. Each owning wallet returned the public key in the inventory above.
+
+| Reserve address | gridtestbridge1 | gridtestbridge2 | gridtestbridge3 |
+| --- | --- | --- | --- |
+| `mjbo7FBj5iToTS9xQ8KvCE7wk3wZq3Sswn` | true | false | false |
+| `msAW5g5joj5tKCfN5HooBtjGqewWjNAijZ` | false | true | false |
+| `mqSxgWgn9yvZ1VTuFPryyFNLbdMs8Pt9o9` | false | false | true |
+
+All three nodes returned the same multisig script type, these three
+addresses in order, and `sigsrequired: 2` for the shared reserve.
+The shared script returned `ismine: true` on every node. This field alone
+does not show that any wallet can spend the reserve by itself.
+
+- [ ] Have each wallet sign the same fresh pilot challenge with its
+  individual reserve address. Verify each signature on the other two
+  nodes. Record the exact message, signatures and results.
+- [ ] Review who can access the wallets, backups, VM snapshots and
+  unlock credentials. Record any shared control over two or more keys.
+
 ## Relayer connectivity
 
 On 2026-12-20 the operator ran `node scripts/check-pilot.cjs` from the

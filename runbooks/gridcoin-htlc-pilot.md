@@ -36,11 +36,44 @@ addresses in order, and `sigsrequired: 2` for the shared reserve.
 The shared script returned `ismine: true` on every node. This field alone
 does not show that any wallet can spend the reserve by itself.
 
-- [ ] Have each wallet sign the same fresh pilot challenge with its
-  individual reserve address. Verify each signature on the other two
-  nodes. Record the exact message, signatures and results.
+- [x] Each operator reported signing the common challenge below. Local
+  ECDSA verification of the signature bodies against the inventory public
+  keys passed for all three matches and rejected all six mismatches.
+- [ ] Cross-check the compact signatures with Gridcoin `verifymessage` on
+  all three nodes and record the results.
 - [ ] Review who can access the wallets, backups, VM snapshots and
   unlock credentials. Record any shared control over two or more keys.
+
+Run this in interactive Bash on each Gridcoin VM with the `gt` Testnet
+alias. Rows are signatures and columns are addresses in operator order.
+Expect true only on the diagonal. An RPC error is not a negative result.
+
+```bash
+(
+  challenge='wGRC-Phase7.2-Reserve-Custody-5f078f790b77e84b4144c4f6439f18bf4101b3998960b4954abe168edb3bcf02'
+  addresses=(
+    mjbo7FBj5iToTS9xQ8KvCE7wk3wZq3Sswn
+    msAW5g5joj5tKCfN5HooBtjGqewWjNAijZ
+    mqSxgWgn9yvZ1VTuFPryyFNLbdMs8Pt9o9
+  )
+  signatures=(
+    'IMKxJMoexN3ToP4N+h0gJpk3UZ1nz2WnclyKUu/uzbJxHKrCLOjF07ed0fJaM5Zklam7EV9s0O9fsDpqO20g3W0='
+    'H28XfizTwhf6QYO8OtJVHrVhyZ3vUACQVO8pJmaiL3d3CPadC+Xo5+u9O8jW9bFsCl7oYj2v80YLVeq6dUHIcsY='
+    'IOXOxhq9iQB08sXpAHurhte9FWWOOW0B6dAgYOMaV8W9MfoWDPySnJ/N0ZNOHYbtGU/hUem5+foUucpOJmmRQAA='
+  )
+  hostname
+  for i in 0 1 2; do
+    for j in 0 1 2; do
+      result=$(gt verifymessage "${addresses[j]}" "${signatures[i]}" "$challenge") || exit 1
+      printf 'signature %d / address %d = %s\n' "$((i+1))" "$((j+1))" "$result"
+      expected=false
+      if (( i == j )); then expected=true; fi
+      [[ $result == "$expected" ]] || { echo FAIL; exit 1; }
+    done
+  done
+  echo 'PASS (9/9)'
+)
+```
 
 ## Relayer connectivity
 

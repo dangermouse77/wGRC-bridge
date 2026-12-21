@@ -103,14 +103,23 @@ for address in "$claim_address" "$refund_address"; do
 done
 ```
 
-- [ ] Record both public addresses and compressed public keys and confirm
-  that all five public keys are distinct.
-- [ ] Provision only the two working keys on the other two Gridcoin VMs
-  through a protected local import workflow. Copying a reserve wallet
-  or importing its backup would also transfer its reserve key.
-- [ ] Confirm both working keys can sign a fresh message on every VM.
-  Repeat the three reserve address checks on every VM to confirm that
-  each still reports ownership of only its assigned reserve key.
+- [x] Record both public addresses and compressed public keys and confirm
+  that all five public keys are distinct. The operator reported
+  `isvalid: true`, `ismine: true`, and `iscompressed: true` for both
+  addresses on `gridtestbridge1`.
+
+| Role | Testnet address | Compressed public key |
+| --- | --- | --- |
+| Claim | `n2oJWsDgvwSyU8svWJU5NwgKos9rc6CUAN` | `03a1708f41794bd6efb9d860c3343e42a86571613781985c894b413dff681fe054` |
+| Refund | `mod23fBgo9xpn7hw569u6YNLzMRDdwLR92` | `03affd5aa2208d830b72eb54f2bbbeeef7e87153ea05e035721f2722bb67bbac29` |
+
+- [x] The operator imported only the two working keys onto
+  `gridtestbridge2` and `gridtestbridge3` using SSH and
+  `-stdin importprivkey`. Both addresses reported `ismine: true`
+  and matching compressed public keys on all three wallets.
+- [x] All three Gridcoin VMs reported `PASS (5/5)` after import. Each
+  wallet signed and verified a fresh challenge with both working keys and
+  reported ownership of only its assigned reserve key.
 
 ## Relayer connectivity
 

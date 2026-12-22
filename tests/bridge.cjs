@@ -376,17 +376,17 @@ test("mints wGRC once per deposit ID, locks and settles withdrawals, and refunds
   await assert.rejects(legacy.send(), /already in use/i);
   await assertSupplyAndBalance(initialSupply + 200n, initialSupply + 100n);
 
-  function resolution(fixture, caller = admin, recipientTokens = null) {
+  function depositResolution(fixture, caller = admin, recipientTokens = null) {
     return {
       caller, bridge, validatorSet, mint, swap: fixture.accounts.swap,
       vault: fixture.accounts.vault, tokenProgram: TOKEN_PROGRAM_ID, recipientTokens,
     };
   }
   const release = (fixture, bytes, destination = tokenAccount) =>
-    program.methods.releaseHtlcDeposit(bytes).accountsStrict(resolution(fixture, admin, destination)).rpc();
-  const expire = fixture => program.methods.expireHtlcDeposit().accountsStrict(resolution(fixture)).rpc();
+    program.methods.releaseHtlcDeposit(bytes).accountsStrict(depositResolution(fixture, admin, destination)).rpc();
+  const expire = fixture => program.methods.expireHtlcDeposit().accountsStrict(depositResolution(fixture)).rpc();
   const dispute = (fixture, signer) => program.methods.cancelHtlcDeposit()
-    .accountsStrict(resolution(fixture, signer.publicKey)).signers([signer]).rpc();
+    .accountsStrict(depositResolution(fixture, signer.publicKey)).signers([signer]).rpc();
   async function checkOutcome(fixture, outcome) {
     const accounts = fixture.accounts;
     const record = await program.account.depositEscrow.fetch(accounts.swap, "confirmed");

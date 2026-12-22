@@ -59,6 +59,16 @@ order and checks the finalized set. The on-chain account is created once
 with version 1 and threshold 2. Quorum enforcement for HTLC instructions
 is a separate implementation step.
 
+The operator reported a successful Devnet upgrade using Agave 4.1.2 and
+the SBPF v3 build. The initializer and the separate read-only check both
+verified the finalized set at
+`AuFLQbHhNFmgQUGsucFCxjJKCUphvg3Sjqs3YNBVSFzk`.
+
+| Devnet transaction | Signature |
+| --- | --- |
+| Program upgrade | `5YnGmGxRaeceNTvi9E33Abe4HGAaGbdJchtxpypgXmkmewTvnm1DYwTeyYCuQakdtvkh9Ewf2wAvEhdP25heKPi6` |
+| Validator-set initialization | `Z98tWhb7VsR5cy39hUS9Vb6bVBN2h9xrW4XasF87vWQ7onKTUdsoFxr5e2sBw2btuHxvMN4VGU6arJ2umHnUm4Y` |
+
 ## Reserve wallet ownership
 
 The operator reported the following Testnet `validateaddress` results.

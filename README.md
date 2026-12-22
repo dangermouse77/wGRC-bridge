@@ -857,7 +857,7 @@ lifetime of the deployment. Production deployment approval belongs to Phase 8.
   - [ ] Review reserve wallet administrative and backup access.
   - [x] Set up, distribute, and verify the separate
     [HTLC claim and refund keys](runbooks/gridcoin-htlc-pilot.md#htlc-working-keys).
-- [ ] Initialize the Solana bridge with exactly three distinct validator keys.
+- [x] Initialize the Solana bridge with exactly three distinct validator keys.
   See the [Devnet initialization procedure](runbooks/gridcoin-htlc-pilot.md#initialize-the-solana-validator-set).
 - [ ] Require at least two distinct configured validators to approve identical
   terms. Bind approvals to the bridge deployment and its validator-set

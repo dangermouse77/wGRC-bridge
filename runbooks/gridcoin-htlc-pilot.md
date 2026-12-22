@@ -255,6 +255,15 @@ scans inputs in detailed active blocks from funding through the tip
 (up to 1,440 blocks after funding), and checks the mempool for spends.
 It rejects incomplete data or a tip or mempool change during inspection.
 
+The operator reported a passing signed proposal preflight on
+`solchaintest1` at finalized Devnet slot 535872967 for the prepared
+1 GRC deposit above. The digest was
+`02bf5ee47d72ce8b72096be7ce68c46ea2d3b0244bcd61c7ab8aacb6b2916e71`.
+The same digest, recipient, amount, and outpoint passed on
+`solchaintest2` at finalized slot 535873907 and `solchaintest3` at
+finalized slot 535874229. Funding was unchecked in all three runs.
+Funded inspection and attestation remain pending.
+
 After six confirmations run on each participating relayer with
 `WGRC_ATTESTER_KEYPAIR` pointing to its own Solana attester JSON.
 

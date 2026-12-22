@@ -23,6 +23,13 @@ async function contract(rpc, record) {
   assert.ok(/^[a-f0-9]{64}$/.test(record.secret)
     && sha(Buffer.from(record.secret, "hex")).toString("hex") === record.secretHash,
   "Invalid saved preimage or hash.");
+  return reconstruct(rpc, record);
+}
+
+async function reconstruct(rpc, record) {
+  assert.ok(record.claimKey === CLAIM && record.refundKey !== CLAIM);
+  assert.match(record.refundKey, /^0[23][a-f0-9]{64}$/);
+  assert.match(record.secretHash, /^[a-f0-9]{64}$/);
   const timeout = Buffer.alloc(4);
   timeout.writeInt32LE(record.t1);
   const redeemScript = "6382012088a820" + record.secretHash + "8821" + CLAIM
@@ -129,7 +136,7 @@ async function main() {
     recipient: record.recipient, secretHash }, null, 2));
 }
 
-module.exports = { prepare, funding, contract, checkTime, save };
+module.exports = { prepare, funding, contract, checkTime, save, reconstruct };
 if (require.main === module) main().catch(error => {
   console.error(error instanceof SyntaxError ? "Invalid recovery JSON." : error.message);
   process.exitCode = 1;

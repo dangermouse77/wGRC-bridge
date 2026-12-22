@@ -251,7 +251,7 @@ async function main() {
   console.log(JSON.stringify({ ...record, signedHex }, null, 2));
 }
 
-module.exports = { baseUnits, deposit, confirmedDeposit, fundCarrier, connectTestnet, testnetRpc, resolveGridcoinAddress, InvalidDeposit };
+module.exports = { TESTNET_GENESIS, baseUnits, deposit, confirmedDeposit, fundCarrier, connectTestnet, testnetRpc, resolveGridcoinAddress, InvalidDeposit };
 if (require.main === module) {
   main().catch((error) => {
     console.error(error.message);

@@ -230,6 +230,43 @@ returned address with the recorded HTLC address, then use
 `refundhtlc <txid> <vout> <user_testnet_destination>` for the saved unspent
 outpoint once Gridcoin permits the refund. Track the refund to confirmation.
 
+## Deposit inspection and attestation
+
+Install dependencies with `npm install` and use the current bridge IDL
+on each host. Set `ANCHOR_PROVIDER_URL=https://api.devnet.solana.com`.
+On the depositor's trusted wallet host, use the private recovery file
+and the local Testnet wallet CLI. Verify the refund address belongs to
+this deposit before piping its WIF. Keep tracing disabled.
+
+```bash
+set +x
+set -o pipefail
+refund=$(jq -er .refundAddress "$file")
+gt dumpprivkey "$refund" | node scripts/deposit-approval.cjs export "$file" proposal.json
+```
+
+The export reads a compressed WIF from stdin and signs the depositor
+digest. Send only `proposal.json` to the validators. Each relayer uses
+its own bridge RPC configuration. Before funding run
+`node scripts/deposit-approval.cjs preflight proposal.json` on every VM.
+Compare the digest and recipient. Preflight skips funding checks and
+produces no attestation. Confirm that the pinned nodes support
+`gettxout txid vout true` including mempool spends before funding.
+
+After six confirmations run on each participating relayer with
+`WGRC_ATTESTER_KEYPAIR` pointing to its own Solana attester JSON.
+
+```bash
+node scripts/deposit-approval.cjs inspect proposal.json
+node scripts/deposit-approval.cjs attest proposal.json "approval-$(hostname -s).json"
+```
+
+Attestation repeats inspection and writes the validator address, hex
+digest and base64 Ed25519 signature to a new file. Collect two distinct
+approvals for the same digest. The pilot accepts a Gridcoin tip within
+30 minutes and a finalized Devnet slot within two minutes of local UTC.
+The coordinator must recheck funding and deadlines before minting.
+
 ## Relayer connectivity
 
 On 2026-12-20 the operator ran `node scripts/check-pilot.cjs` from the

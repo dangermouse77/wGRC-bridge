@@ -8,6 +8,8 @@
     "test:devnet": "node --test tests/devnet.cjs"
   },
   "devDependencies": {
+    "@noble/curves": "1.9.7",
+    "bs58": "5.0.0",
     "@anchor-lang/core": "1.2.2",
     "@metaplex-foundation/mpl-token-metadata": "3.4.0",
     "@metaplex-foundation/umi": "1.2.0",

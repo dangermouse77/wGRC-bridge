@@ -94,6 +94,12 @@ must call the shared verifier with the canonical terms of the action
 it executes and enforce the action-specific rules and replay protection.
 The existing single-operator instructions retain their current authority.
 
+The operator reported a passing Surfpool integration run on
+`solchaintest1` after deploying the SBPF v0 build. The suite accepted
+all three validator pairs and rejected missing approvals, duplicate or
+unconfigured signers, mismatched terms, external message references,
+and invalid deployment or validator-set bindings.
+
 Count distinct keys in the named validator-set version over the same digest.
 For a deposit, the Solana program must construct or validate the full payload
 from the instruction accounts and arguments and verify the attester signatures

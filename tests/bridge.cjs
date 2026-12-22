@@ -1,4 +1,6 @@
 const assert = require("node:assert/strict");
+const { createHash } = require("node:crypto");
+const { Ed25519Program, SYSVAR_INSTRUCTIONS_PUBKEY } = require("@solana/web3.js");
 const { test } = require("node:test");
 const { AnchorProvider, BN, Program } = require("@anchor-lang/core");
 const {
@@ -81,7 +83,8 @@ test("mints wGRC once per deposit ID, locks and settles withdrawals, and refunds
   await provider.sendAndConfirm(setup);
 
   const validatorSet = pda("validator_set", bridge.toBuffer());
-  const validators = Array.from({ length: 3 }, () => Keypair.generate().publicKey);
+  const attesters = Array.from({ length: 3 }, () => Keypair.generate());
+  const validators = attesters.map(signer => signer.publicKey);
   function initializeValidatorSet(keys, signer) {
     const call = program.methods.initializeValidatorSet(keys).accountsStrict({
       admin: signer?.publicKey ?? admin,
@@ -106,6 +109,56 @@ test("mints wGRC once per deposit ID, locks and settles withdrawals, and refunds
   assert.equal(configured.threshold, 2);
   assert.deepEqual(configured.validators.map(key => key.toBase58()), validators.map(key => key.toBase58()));
   await assert.rejects(initializeValidatorSet(validators));
+
+  function proposal(action) {
+    const payload = Buffer.alloc(action === 1 ? 412 : 444);
+    payload.write("wGRC-swap");
+    payload.writeUInt16LE(1, 9);
+    payload[11] = action;
+    Buffer.from("00006e037d7b84104208ecf2a8638d23149d712ea810da604ee2f2cb39bae713", "hex").copy(payload, 12);
+    new PublicKey("EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG").toBuffer().copy(payload, 44);
+    program.programId.toBuffer().copy(payload, 76);
+    bridge.toBuffer().copy(payload, 108);
+    mint.toBuffer().copy(payload, 140);
+    payload.writeBigUInt64LE(1n, 172);
+    return payload;
+  }
+  function approve(signer, payload) {
+    return Ed25519Program.createInstructionWithPrivateKey({
+      privateKey: signer.secretKey,
+      message: createHash("sha256").update(payload).digest(),
+    });
+  }
+  function verify(payload, approvals) {
+    return program.methods.verifySwapApprovals(payload).accountsStrict({
+      bridge, mint, validatorSet, instructions: SYSVAR_INSTRUCTIONS_PUBKEY,
+    }).preInstructions(approvals).rpc();
+  }
+  const deposit = proposal(1);
+  const first = approve(attesters[0], deposit);
+  const altered = Buffer.from(deposit);
+  altered[246] ^= 1;
+  // The precompile can verify a message from instruction 0. Require
+  // self-contained approvals even when the referenced digest is identical.
+  const externalMessage = approve(attesters[1], deposit);
+  externalMessage.data.writeUInt16LE(0, 14);
+  for (const approvals of [
+    [], [first], [first, first], [first, approve(holder, deposit)], [first, externalMessage],
+    [first, approve(attesters[1], altered)],
+  ]) {
+    await assert.rejects(verify(deposit, approvals), /InvalidQuorum/);
+  }
+  for (const offset of [0, 9, 11, 12, 44, 76, 108, 140, 172]) {
+    const foreign = Buffer.from(deposit);
+    foreign[offset] ^= 1;
+    await assert.rejects(verify(foreign, attesters.slice(0, 2).map(key => approve(key, foreign))),
+      /InvalidApprovalContext/);
+  }
+  for (const payload of [deposit, proposal(2)]) {
+    for (const pair of [[0, 1], [2, 0], [1, 2]]) {
+      await verify(payload, pair.map(index => approve(attesters[index], payload)));
+    }
+  }
 
   const supplyLimit = pda("supply_limit");
   await program.methods.initializeSupplyLimit().accountsStrict({

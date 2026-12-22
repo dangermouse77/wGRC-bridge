@@ -80,6 +80,20 @@ separate from validator attestations.
 
 ## Quorum verification
 
+The read-only `verify_swap_approvals` instruction checks a v1 payload
+against the pilot genesis hashes, program ID, bridge and mint PDAs, and
+the current validator-set account. Submit two native Ed25519 instructions
+immediately before the verifier. Each uses the single-signature inline
+layout produced by `Ed25519Program.createInstructionWithPublicKey` with
+the attester public key, its detached signature and the 32-byte payload
+digest. A coordinator with three approvals can select any two distinct
+configured signers. The coordinator can pay the transaction fee.
+
+The check creates no authorization record. Each future HTLC handler
+must call the shared verifier with the canonical terms of the action
+it executes and enforce the action-specific rules and replay protection.
+The existing single-operator instructions retain their current authority.
+
 Count distinct keys in the named validator-set version over the same digest.
 For a deposit, the Solana program must construct or validate the full payload
 from the instruction accounts and arguments and verify the attester signatures

@@ -10,10 +10,22 @@ declare_id!("AvqkRykFXfx31fDYnJq7kPkNpgiMA6LbknavHMvjz3Zy");
 const WGRC_DECIMALS: u8 = 8;
 const INITIAL_MAX_SUPPLY: u64 = 2_000_000 * 100_000_000;
 const MAX_GRIDCOIN_ADDRESS_LEN: usize = 35;
+mod quorum;
 
 #[program]
 pub mod wgrc_bridge {
     use super::*;
+
+    /// Read-only check. HTLC handlers must check their own canonical terms
+    /// with the same verifier before changing escrow state.
+    pub fn verify_swap_approvals(ctx: Context<VerifySwapApprovals>, payload: Vec<u8>) -> Result<()> {
+        quorum::verify(
+            &ctx.accounts.validator_set,
+            ctx.accounts.mint.key(),
+            &ctx.accounts.instructions.to_account_info(),
+            &payload,
+        )
+    }
 
     pub fn initialize(ctx: Context<Initialize>, mint_operator: Pubkey) -> Result<()> {
         require!(mint_operator != Pubkey::default(), BridgeError::InvalidAuthority);
@@ -419,6 +431,19 @@ pub struct TransferAdmin<'info> {
 }
 
 #[derive(Accounts)]
+pub struct VerifySwapApprovals<'info> {
+    #[account(seeds = [b"bridge"], bump)]
+    pub bridge: Account<'info, Bridge>,
+    #[account(seeds = [b"mint"], bump)]
+    pub mint: Account<'info, Mint>,
+    #[account(seeds = [b"validator_set", bridge.key().as_ref()], bump, has_one = bridge)]
+    pub validator_set: Account<'info, ValidatorSet>,
+    /// CHECK: The address constraint and checked loaders require the instructions sysvar.
+    #[account(address = solana_instructions_sysvar::ID)]
+    pub instructions: UncheckedAccount<'info>,
+}
+
+#[derive(Accounts)]
 pub struct InitializeValidatorSet<'info> {
     #[account(mut)]
     pub admin: Signer<'info>,
@@ -543,4 +568,8 @@ pub enum BridgeError {
     CapBelowSupply,
     #[msg("Use three distinct non-default on-curve validator public keys.")]
     InvalidValidatorSet,
+    #[msg("Swap approval domain, deployment, validator version or payload length mismatch.")]
+    InvalidApprovalContext,
+    #[msg("Two distinct configured validators must sign the same swap digest.")]
+    InvalidQuorum,
 }

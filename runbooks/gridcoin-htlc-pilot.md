@@ -213,7 +213,7 @@ with a 0.001 GRC funding fee. The HTLC address was
 `2NDbmWtw3FLebcz1gN4sD3C9QifZ38uB26h` and the decoded funding outpoint was
 `a7ed008a0e9d03a4200aac5836e0dc5ae86573ba1269271914d423c48dd5a99a:1`.
 The client returned `state: prepared`, with T2 at `1797980051` and
-T1 at `1798001651`. Broadcast and validator approval remain pending.
+T1 at `1798001651`. Funding and approvals are recorded below.
 
 Only broadcast during a coordinated pilot with the Devnet escrow handlers
 deployed and validators ready. Check status after any uncertain response.
@@ -262,7 +262,7 @@ The operator reported a passing signed proposal preflight on
 The same digest, recipient, amount, and outpoint passed on
 `solchaintest2` at finalized slot 535873907 and `solchaintest3` at
 finalized slot 535874229. Funding was unchecked in all three runs.
-Funded inspection and attestation remain pending.
+The funded inspection and attestations are recorded below.
 
 After six confirmations run on each participating relayer with
 `WGRC_ATTESTER_KEYPAIR` pointing to its own Solana attester JSON.
@@ -307,6 +307,28 @@ Both native verification instructions immediately precede the mint in one
 transaction. Record the transaction signature, swap and vault. The tokens
 remain in pending escrow. If confirmation times out, check the swap and
 outpoint on Devnet before retrying. Never send a second funding payment.
+
+### Deposit 001 live pilot status
+
+The operator reported that `solchaintest1` and `solchaintest2` attested the
+same proposal digest at 20 Gridcoin confirmations. The coordinator on
+`solchaintest2` rechecked funding at 22 confirmations and reported a successful
+Devnet mint of 1 wGRC into escrow.
+
+| Evidence | Value |
+| --- | --- |
+| Gridcoin funding block | `b976a3154d542e6235e42ec217ed2e36b81ab7916abb1ee37b402c8e8bffb01a` |
+| Devnet mint transaction | `3Uo2kMcUzw3a3q8vbXPzxBKPnF1VjqJBkP96iEq2QQur7PSqgjc9EsucwE6tsihbvLnPZ6qusJMa2wRQkhKUc3NW` |
+| Swap | `DS1ruu6q2HjEefFP4MdnkhW5o2FjDmRibnioLWaURm6J` |
+| Vault | `BzSFnp7pCMQp5NEr43sbtpKaFWt8rcjNiCrEUGsKCHSg` |
+
+Release, Gridcoin claim and reserve credit have no recorded results yet.
+Verify the finalized escrow is pending, the vault holds 100000000 base
+units and the Gridcoin output is still unspent. Release on Solana after
+the challenge period and before T2. Use the preimage from the finalized
+release to claim on Gridcoin to the reserve, then verify reserve credit.
+If T2 has passed without release, expire the escrow and recover the
+unspent Gridcoin output once its T1 refund is eligible.
 
 ## Relayer connectivity
 

@@ -22,7 +22,9 @@ using the reserve keys in operator order.
 ## Initialize the Solana validator set
 
 From the repository root on an Anchor 1.2.2 build host, run
-`anchor test --provider.cluster localnet`. The bridge test covers admin
+`anchor test --provider.cluster localnet --validator legacy`. The legacy
+backend loads the program with the configured provider wallet as upgrade
+authority through `[test] upgradeable = true`. The bridge test covers admin
 authorization, rejection of invalid keys, the recorded set and one-time
 initialization. Build the program and IDL from the same revision.
 

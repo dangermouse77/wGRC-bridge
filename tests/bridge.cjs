@@ -19,7 +19,7 @@ test("mints wGRC once per deposit ID, locks and settles withdrawals, and refunds
   const { hostname } = new URL(process.env.ANCHOR_PROVIDER_URL ?? "http://invalid");
   assert.ok(
     ["127.0.0.1", "localhost", "[::1]"].includes(hostname),
-    "Run this test with anchor test --provider.cluster localnet.",
+    "Run this test with anchor test --provider.cluster localnet --validator legacy.",
   );
   const environment = AnchorProvider.env();
   const provider = new AnchorProvider(environment.connection, environment.wallet, {

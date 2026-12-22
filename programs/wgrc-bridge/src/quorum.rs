@@ -2,8 +2,8 @@ use super::*;
 use hex_literal::hex;
 use solana_instructions_sysvar::{load_current_index_checked, load_instruction_at_checked};
 
-const GRIDCOIN: [u8; 32] = hex!("00006e037d7b84104208ecf2a8638d23149d712ea810da604ee2f2cb39bae713");
-const DEVNET: [u8; 32] = hex!("ce59db5080fc2c6d3bcf7ca90712d3c2e5e6c28f27f0dfbb9953bdb0894c03ab");
+pub(super) const GRIDCOIN: [u8; 32] = hex!("00006e037d7b84104208ecf2a8638d23149d712ea810da604ee2f2cb39bae713");
+pub(super) const DEVNET: [u8; 32] = hex!("ce59db5080fc2c6d3bcf7ca90712d3c2e5e6c28f27f0dfbb9953bdb0894c03ab");
 const ED25519: Pubkey = Pubkey::from_str_const("Ed25519SigVerify111111111111111111111111111");
 
 // One inline web3.js signature. Offsets for signature, key, message are

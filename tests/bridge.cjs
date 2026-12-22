@@ -297,4 +297,80 @@ test("mints wGRC once per deposit ID, locks and settles withdrawals, and refunds
   const rejected = results.find((result) => result.status === "rejected");
   assert.match(String(rejected.reason), /SupplyCapExceeded/);
   await assertSupplyAndBalance(BigInt(mintAmount - burnAmount + 1));
+
+  const initialSupply = BigInt(mintAmount - burnAmount + 1);
+  const deadline = Math.floor(Date.now() / 1000) + 8 * 3600;
+  const terms = {
+    secretHash: [...Buffer.alloc(32, 11)],
+    gross: new BN(100), net: new BN(100), feeBps: 0,
+    t1: new BN(deadline + 21600), t2: new BN(deadline),
+    recipient: holder.publicKey,
+    claimKey: [...Buffer.from("03a1708f41794bd6efb9d860c3343e42a86571613781985c894b413dff681fe054", "hex")],
+    refundKey: [...Buffer.from("0274b1b7f67f5305a110e5d8409b43b0bd67e72a21f2deb54e347f77103ba3d25d", "hex")],
+    txid: [...Buffer.alloc(32, 12)], vout: 7, scriptHash: [...Buffer.alloc(32, 13)],
+  };
+  function depositFixture(input) {
+    const payload = proposal(1);
+    Buffer.from(input.secretHash).copy(payload, 180);
+    payload.writeBigUInt64LE(BigInt(input.gross.toString()), 212);
+    payload.writeBigUInt64LE(BigInt(input.net.toString()), 220);
+    payload.writeUInt16LE(input.feeBps, 228);
+    payload.writeBigInt64LE(BigInt(input.t1.toString()), 230);
+    payload.writeBigInt64LE(BigInt(input.t2.toString()), 238);
+    input.recipient.toBuffer().copy(payload, 246);
+    Buffer.from(input.claimKey).copy(payload, 278);
+    Buffer.from(input.refundKey).copy(payload, 311);
+    Buffer.from(input.txid).copy(payload, 344);
+    payload.writeUInt32LE(input.vout, 376);
+    Buffer.from(input.scriptHash).copy(payload, 380);
+    const id = createHash("sha256").update("WGRC-DEPOSIT-V1\0")
+      .update(payload.subarray(12, 44)).update(payload.subarray(344, 380)).digest();
+    const swap = pda("swap", Buffer.from(input.secretHash));
+    const accounts = {
+      ...commonAccounts, payer: admin, validatorSet, supplyLimit, swap,
+      instructions: SYSVAR_INSTRUCTIONS_PUBKEY,
+      vault: pda("swap_vault", swap.toBuffer()),
+      outpoint: pda("swap_deposit_outpoint", payload.subarray(344, 376), payload.subarray(376, 380)),
+      depositReceipt: pda("deposit", id),
+    };
+    const approvals = attesters.slice(0, 2).map(key => approve(key, payload));
+    const send = (instructions = approvals) => program.methods.mintHtlcDeposit(input)
+      .accountsStrict(accounts).preInstructions(instructions).rpc();
+    return { accounts, approvals, send, id };
+  }
+  const htlc = depositFixture(terms);
+  const { swap, vault, outpoint, depositReceipt } = htlc.accounts;
+  await assert.rejects(htlc.send(), /SupplyCapExceeded/);
+  await setCap(Number(initialSupply) + 500);
+  const [approval] = htlc.approvals;
+  for (const insufficient of [[], [approval], [approval, approval]]) {
+    await assert.rejects(htlc.send(insufficient), /InvalidQuorum/);
+  }
+  for (const mutation of [
+    { recipient: operator.publicKey }, { gross: new BN(101), net: new BN(101) },
+    { vout: 8 }, { scriptHash: [...Buffer.alloc(32, 14)] },
+  ]) {
+    await assert.rejects(depositFixture({ ...terms, ...mutation }).send(htlc.approvals), /InvalidQuorum/);
+  }
+  await assert.rejects(depositFixture({ ...terms, t2: new BN(1) }).send(), /InvalidDepositTerms/);
+  assert.deepEqual(await connection.getMultipleAccountsInfo([swap, vault, outpoint, depositReceipt], "confirmed"),
+    [null, null, null, null]);
+  await assertSupplyAndBalance(initialSupply);
+  await htlc.send();
+  const escrow = await program.account.depositEscrow.fetch(swap, "confirmed");
+  assert.ok(escrow.terms.recipient.equals(holder.publicKey));
+  assert.ok(escrow.outcome.pending);
+  assert.ok((await program.account.depositOutpoint.fetch(outpoint, "confirmed")).swap.equals(swap));
+  const locked = await getAccount(connection, vault, "confirmed");
+  assert.ok(locked.owner.equals(swap));
+  assert.equal(locked.amount, 100n);
+  await assert.rejects(depositFixture({ ...terms, vout: 8 }).send(), /already in use/i);
+  const otherHash = [...Buffer.alloc(32, 15)];
+  await assert.rejects(depositFixture({ ...terms, secretHash: otherHash }).send(), /already in use/i);
+  await assert.rejects(mintDeposit(operator, 100, htlc.id), /already in use/i);
+  await assertSupplyAndBalance(initialSupply + 100n, initialSupply);
+  const legacy = depositFixture({ ...terms, secretHash: otherHash, vout: 9 });
+  await mintDeposit(operator, 100, legacy.id);
+  await assert.rejects(legacy.send(), /already in use/i);
+  await assertSupplyAndBalance(initialSupply + 200n, initialSupply + 100n);
 });

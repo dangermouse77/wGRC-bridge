@@ -89,9 +89,19 @@ the attester public key, its detached signature and the 32-byte payload
 digest. A coordinator with three approvals can select any two distinct
 configured signers. The coordinator can pay the transaction fee.
 
-The check creates no authorization record. Each future HTLC handler
-must call the shared verifier with the canonical terms of the action
-it executes and enforce the action-specific rules and replay protection.
+The read-only check creates no authorization record. For deposits, place
+the two Ed25519 instructions immediately before `mint_htlc_deposit`.
+That instruction reconstructs the signed payload from the deployment,
+validator set and fixed-width deposit terms, then verifies quorum in the
+mint transaction. The pilot pins the Testnet claim key and requires
+zero fees until fee configuration is implemented. Validators check the
+depositor signature and Gridcoin funding off chain.
+
+The swap, vault, outpoint and canonical legacy receipt initialize atomically.
+The receipt reserves the same deposit ID used by the original deposit client.
+Release, cancellation and expiry handlers are pending. Use synthetic
+deposits for local testing until recovery is available.
+
 The existing single-operator instructions retain their current authority.
 
 The operator reported a passing Surfpool integration run on

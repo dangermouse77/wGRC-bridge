@@ -37,6 +37,54 @@ pub mod wgrc_bridge {
         Ok(())
     }
 
+    pub fn mint_htlc_deposit(ctx: Context<MintHtlcDeposit>, terms: DepositTerms) -> Result<()> {
+        let a = ctx.accounts;
+        let payload = terms.payload(&a.validator_set, a.mint.key())?;
+        quorum::verify(&a.validator_set, a.mint.key(), &a.instructions.to_account_info(), &payload)?;
+        let now = Clock::get()?.unix_timestamp;
+        require!(
+            terms.t2.saturating_sub(now) >= 14_400
+                && terms.t1.saturating_sub(now) >= 36_000
+                && terms.t1.saturating_sub(terms.t2) >= 21_600,
+            BridgeError::InvalidDepositTerms
+        );
+        // Zero fees until the pilot has an on-chain fee policy.
+        require!(
+            terms.gross > 0 && terms.net == terms.gross && terms.fee_bps == 0
+                && terms.recipient != Pubkey::default()
+                && terms.secret_hash != [0; 32] && terms.txid != [0; 32]
+                && terms.script_hash != [0; 32]
+                && terms.claim_key == hex_literal::hex!("03a1708f41794bd6efb9d860c3343e42a86571613781985c894b413dff681fe054")
+                && matches!(terms.refund_key[0], 2 | 3) && terms.refund_key != terms.claim_key,
+            BridgeError::InvalidDepositTerms
+        );
+        let supply = a.mint.supply.checked_add(terms.net).ok_or(BridgeError::SupplyCapExceeded)?;
+        require!(supply <= a.supply_limit.max_supply, BridgeError::SupplyCapExceeded);
+
+        token::mint_to(
+            CpiContext::new(a.token_program.key(), MintTo {
+                mint: a.mint.to_account_info(),
+                to: a.vault.to_account_info(),
+                authority: a.mint.to_account_info(),
+            }).with_signer(&[&[b"mint", &[ctx.bumps.mint]]]),
+            terms.net,
+        )?;
+        a.outpoint.swap = a.swap.key();
+        // Occupy the legacy receipt PDA too, preventing cross-path replay in either order.
+        a.deposit_receipt.set_inner(DepositReceipt {
+            deposit_id: terms.deposit_id(),
+            recipient: terms.recipient,
+            amount: terms.net,
+        });
+        a.swap.set_inner(DepositEscrow {
+            terms,
+            created_at: now,
+            validator_version: a.validator_set.version,
+            outcome: DepositOutcome::Pending,
+        });
+        Ok(())
+    }
+
     /// Amounts are in base units. The operator verifies the Gridcoin deposit off-chain.
     pub fn mint_deposit(
         ctx: Context<MintDeposit>,
@@ -285,6 +333,99 @@ pub struct Initialize<'info> {
         mint::token_program = token_program
     )]
     pub mint: Account<'info, Mint>,
+    pub token_program: Program<'info, Token>,
+    pub system_program: Program<'info, System>,
+}
+
+// Fixed-width Borsh fields in v1 approval wire order.
+#[derive(AnchorSerialize, AnchorDeserialize, Clone, InitSpace)]
+pub struct DepositTerms {
+    pub secret_hash: [u8; 32],
+    pub gross: u64,
+    pub net: u64,
+    pub fee_bps: u16,
+    pub t1: i64,
+    pub t2: i64,
+    pub recipient: Pubkey,
+    pub claim_key: [u8; 33],
+    pub refund_key: [u8; 33],
+    pub txid: [u8; 32],
+    pub vout: u32,
+    pub script_hash: [u8; 32],
+}
+
+impl DepositTerms {
+    fn payload(&self, set: &ValidatorSet, mint: Pubkey) -> Result<Vec<u8>> {
+        let mut bytes = Vec::with_capacity(412);
+        bytes.extend_from_slice(b"wGRC-swap\x01\x00\x01");
+        bytes.extend_from_slice(&quorum::GRIDCOIN);
+        bytes.extend_from_slice(&quorum::DEVNET);
+        bytes.extend_from_slice(crate::ID.as_ref());
+        bytes.extend_from_slice(set.bridge.as_ref());
+        bytes.extend_from_slice(mint.as_ref());
+        bytes.extend_from_slice(&set.version.to_le_bytes());
+        self.serialize(&mut bytes)?;
+        Ok(bytes)
+    }
+
+    fn deposit_id(&self) -> [u8; 32] {
+        solana_sha256_hasher::hashv(&[
+            b"WGRC-DEPOSIT-V1\0", &quorum::GRIDCOIN, &self.txid, &self.vout.to_le_bytes(),
+        ]).to_bytes()
+    }
+}
+
+#[account]
+#[derive(InitSpace)]
+pub struct DepositEscrow {
+    pub terms: DepositTerms,
+    pub created_at: i64,
+    pub validator_version: u64,
+    pub outcome: DepositOutcome,
+}
+
+#[derive(AnchorSerialize, AnchorDeserialize, Clone, InitSpace)]
+pub enum DepositOutcome {
+    Pending,
+    Released,
+    Expired,
+    Canceled,
+}
+
+#[account]
+#[derive(InitSpace)]
+pub struct DepositOutpoint {
+    pub swap: Pubkey,
+}
+
+#[derive(Accounts)]
+#[instruction(terms: DepositTerms)]
+pub struct MintHtlcDeposit<'info> {
+    #[account(mut)]
+    pub payer: Signer<'info>,
+    #[account(seeds = [b"bridge"], bump, constraint = !bridge.paused @ BridgeError::Paused)]
+    pub bridge: Box<Account<'info, Bridge>>,
+    #[account(seeds = [b"validator_set", bridge.key().as_ref()], bump, has_one = bridge)]
+    pub validator_set: Box<Account<'info, ValidatorSet>>,
+    #[account(seeds = [b"supply_limit"], bump)]
+    pub supply_limit: Account<'info, SupplyLimit>,
+    #[account(mut, seeds = [b"mint"], bump)]
+    pub mint: Box<Account<'info, Mint>>,
+    #[account(init, payer = payer, space = 8 + DepositEscrow::INIT_SPACE,
+        seeds = [b"swap", terms.secret_hash.as_ref()], bump)]
+    pub swap: Box<Account<'info, DepositEscrow>>,
+    #[account(init, payer = payer, space = 8 + DepositOutpoint::INIT_SPACE,
+        seeds = [b"swap_deposit_outpoint", terms.txid.as_ref(), &terms.vout.to_le_bytes()], bump)]
+    pub outpoint: Account<'info, DepositOutpoint>,
+    #[account(init, payer = payer, space = 8 + DepositReceipt::INIT_SPACE,
+        seeds = [b"deposit", terms.deposit_id().as_ref()], bump)]
+    pub deposit_receipt: Box<Account<'info, DepositReceipt>>,
+    #[account(init, payer = payer, seeds = [b"swap_vault", swap.key().as_ref()], bump,
+        token::mint = mint, token::authority = swap)]
+    pub vault: Box<Account<'info, TokenAccount>>,
+    /// CHECK: Checked instructions sysvar for native Ed25519 verification.
+    #[account(address = solana_instructions_sysvar::ID)]
+    pub instructions: UncheckedAccount<'info>,
     pub token_program: Program<'info, Token>,
     pub system_program: Program<'info, System>,
 }
@@ -572,4 +713,6 @@ pub enum BridgeError {
     InvalidApprovalContext,
     #[msg("Two distinct configured validators must sign the same swap digest.")]
     InvalidQuorum,
+    #[msg("Invalid HTLC deposit terms or insufficient time remaining.")]
+    InvalidDepositTerms,
 }

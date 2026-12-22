@@ -8,7 +8,7 @@ const {
   getMint,
   TOKEN_PROGRAM_ID,
 } = require("@solana/spl-token");
-const { Keypair, PublicKey, SystemProgram, Transaction } = require("@solana/web3.js");
+const { Keypair, LAMPORTS_PER_SOL, PublicKey, SystemProgram, Transaction } = require("@solana/web3.js");
 const idl = require("../target/idl/wgrc_bridge.json");
 
 const UPGRADEABLE_LOADER = new PublicKey("BPFLoaderUpgradeab1e11111111111111111111111");
@@ -29,6 +29,11 @@ test("mints wGRC once per deposit ID, locks and settles withdrawals, and refunds
   const program = new Program(idl, provider);
   const { connection } = provider;
   const admin = provider.wallet.publicKey;
+  if (await connection.getBalance(admin, "confirmed") < LAMPORTS_PER_SOL) {
+    const signature = await connection.requestAirdrop(admin, LAMPORTS_PER_SOL);
+    const confirmation = await connection.confirmTransaction(signature, "confirmed");
+    assert.equal(confirmation.value.err, null, "Localnet admin airdrop failed");
+  }
   const operator = Keypair.generate();
   const holder = Keypair.generate();
 

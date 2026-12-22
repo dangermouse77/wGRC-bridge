@@ -207,6 +207,14 @@ It contains the preimage and signed transaction. Back up the file and the
 wallet containing the newly generated refund key separately before funding.
 The checksum detects accidental edits. Keep the original file protected.
 
+The operator reported successful live preparation against
+`gridtestbridge1`. The signed transaction was prepared for 1 Testnet GRC
+with a 0.001 GRC funding fee. The HTLC address was
+`2NDbmWtw3FLebcz1gN4sD3C9QifZ38uB26h` and the decoded funding outpoint was
+`a7ed008a0e9d03a4200aac5836e0dc5ae86573ba1269271914d423c48dd5a99a:1`.
+The client returned `state: prepared`, with T2 at `1797980051` and
+T1 at `1798001651`. Broadcast and validator approval remain pending.
+
 Only broadcast during a coordinated pilot with the Devnet escrow handlers
 deployed and validators ready. Check status after any uncertain response.
 Retry with the same file to reuse the signed transaction.

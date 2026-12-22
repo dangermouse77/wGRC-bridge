@@ -116,6 +116,15 @@ on `solchaintest1`. The suite exercised minting into escrow, rejection of
 insufficient approvals and changed terms, the supply cap, and replay
 protection across the HTLC and legacy deposit paths.
 
+The operator also reported a passing Surfpool lifecycle run on
+`solchaintest1` with time travel enabled. The suite confirmed release
+with a matching 32-byte preimage, rejection of incorrect and wrong-length
+preimages and an incorrect destination, validator-only cancellation
+during the challenge window, and permissionless expiry after T2. It
+checked token balances, vault closure and permanent replay records.
+The local deployment signature was
+`3VucochsjuqqfRhEm6TeTaUjpn75dVH6JW2ZReQ58UJxS9G6XdqUJNMHDkMrq16cuceKpJmxeisqCXSTWkZm3jDT`.
+
 The existing single-operator instructions retain their current authority.
 
 The operator reported a passing Surfpool integration run on

@@ -873,6 +873,9 @@ lifetime of the deployment. Production deployment approval belongs to Phase 8.
 
 #### 7.3 — Deliver the first complete deposit (GRC to wGRC)
 
+- [x] Verify the Solana deposit escrow lifecycle on Surfpool, including
+  quorum-gated minting, preimage release, validator cancellation and
+  permissionless expiry. See the [approval verification results](docs/swap-approvals.md#quorum-verification).
 - [ ] The client generates a fresh 32-byte secret and funds a Gridcoin HTLC
   with the bridge claim key, the user's refund key, hash `H`, and deadline
   `T1`. Save the redeem script and refund details for the user before broadcast.
@@ -880,7 +883,7 @@ lifetime of the deployment. Production deployment approval belongs to Phase 8.
   script, unspent outpoint, amount, depth, and time remaining on its own node.
   Before attesting, check that `decodescript` on the redeem script reports
   `preimage_size: 32` in the `htlc` object.
-  With a quorum, `mint_deposit` mints into the recorded escrow subject to the
+  With a quorum, `mint_htlc_deposit` mints into the recorded escrow subject to the
   supply cap. During a release delay, any validator can cancel a disputed
   deposit and burn the escrowed tokens.
 - [ ] After the delay and before `T2`, a matching 32-byte preimage releases

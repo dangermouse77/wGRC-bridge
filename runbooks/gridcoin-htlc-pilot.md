@@ -171,6 +171,42 @@ done
   wallet signed and verified a fresh challenge with both working keys and
   reported ownership of only its assigned reserve key.
 
+## Prepare a Gridcoin Testnet HTLC deposit
+
+Run on the user's Linux wallet host with the pinned Gridcoin build, Node
+22 or later, repository dependencies and matching bridge IDL. Set
+`GRC_RPC_URL`, `GRC_RPC_USER`, and `GRC_RPC_PASSWORD` for the user's
+Testnet wallet. Set `RECIPIENT` to the intended Devnet wallet public key.
+
+```bash
+export ANCHOR_PROVIDER_URL=https://api.devnet.solana.com
+install -d -m 700 "$HOME/wgrc-recovery"
+file="$HOME/wgrc-recovery/deposit-001.json"
+node scripts/htlc-deposit.cjs prepare "$file" 1.00000000 "$RECIPIENT"
+```
+
+Preparation generates a new refund address and signs a funding transaction.
+Review the recipient, fee, amount, deadlines and outpoint. The default T2 is
+12 hours from preparation and T1 is six hours later. Keep the JSON private.
+It contains the preimage and signed transaction. Back up the file and the
+wallet containing the newly generated refund key separately before funding.
+The checksum detects accidental edits. Keep the original file protected.
+
+Only broadcast during a coordinated pilot with the Devnet escrow handlers
+deployed and validators ready. Check status after any uncertain response.
+Retry with the same file to reuse the signed transaction.
+
+```bash
+node scripts/htlc-deposit.cjs broadcast "$file"
+node scripts/htlc-deposit.cjs status "$file"
+```
+
+For recovery after T1, use the restored Testnet refund wallet. Register
+the saved `redeemScript` using `addredeemscript` if needed, compare the
+returned address with the recorded HTLC address, then use
+`refundhtlc <txid> <vout> <user_testnet_destination>` for the saved unspent
+outpoint once Gridcoin permits the refund. Track the refund to confirmation.
+
 ## Relayer connectivity
 
 On 2026-12-20 the operator ran `node scripts/check-pilot.cjs` from the

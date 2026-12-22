@@ -1,6 +1,5 @@
 const { createHash } = require("node:crypto");
 const { readFileSync } = require("node:fs");
-const { PublicKey } = require("@solana/web3.js");
 
 const TESTNET_GENESIS = "00006e037d7b84104208ecf2a8638d23149d712ea810da604ee2f2cb39bae713";
 const MAX_AMOUNT = (1n << 64n) - 1n;
@@ -17,6 +16,7 @@ function baseUnits(value) {
 }
 
 function deposit(tx, reserveScript, genesis = TESTNET_GENESIS) {
+  const { PublicKey } = require("@solana/web3.js");
   if (!/^[a-f0-9]{64}$/.test(tx.txid) || !tx.vin?.length || !Array.isArray(tx.vout)
       || tx.vin.some((input) => Object.hasOwn(input, "coinbase"))
       || tx.vout[0]?.scriptPubKey?.hex === "") {
@@ -86,7 +86,7 @@ function confirmedDeposit(tx, reserveScript, minimum) {
   return { ...result, blockhash: tx.blockhash, confirmations: tx.confirmations };
 }
 
-async function connectTestnet(reserveAddress) {
+async function testnetRpc() {
   const { GRC_RPC_USER, GRC_RPC_PASSWORD, GRC_RPC_URL = "http://127.0.0.1:25715" } = process.env;
   if (!GRC_RPC_USER || !GRC_RPC_PASSWORD) throw new Error("Set GRC_RPC_USER and GRC_RPC_PASSWORD.");
   const endpoint = new URL(GRC_RPC_URL);
@@ -125,6 +125,11 @@ async function connectTestnet(reserveAddress) {
   }
 
   if (await rpc("getblockhash", 0) !== TESTNET_GENESIS) throw new Error("Gridcoin Testnet required.");
+  return { rpc, endpoint };
+}
+
+async function connectTestnet(reserveAddress) {
+  const { rpc, endpoint } = await testnetRpc();
   const { address, script } = await resolveGridcoinAddress(rpc, reserveAddress);
   return { rpc, endpoint, address, script };
 }
@@ -226,6 +231,7 @@ async function main() {
   const amount = baseUnits(value);
   if (amount === 0n) throw new Error("The deposit amount must be positive.");
   await require("./supply-limit.cjs").assertDepositCapacity(amount);
+  const { PublicKey } = require("@solana/web3.js");
   const recipient = new PublicKey(extra);
   const payload = "5747524301" + recipient.toBuffer().toString("hex");
   const raw = await rpc("createrawtransaction", [], { [address.address]: value, data: payload });
@@ -245,7 +251,7 @@ async function main() {
   console.log(JSON.stringify({ ...record, signedHex }, null, 2));
 }
 
-module.exports = { baseUnits, deposit, confirmedDeposit, fundCarrier, connectTestnet, resolveGridcoinAddress, InvalidDeposit };
+module.exports = { baseUnits, deposit, confirmedDeposit, fundCarrier, connectTestnet, testnetRpc, resolveGridcoinAddress, InvalidDeposit };
 if (require.main === module) {
   main().catch((error) => {
     console.error(error.message);

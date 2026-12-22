@@ -102,6 +102,11 @@ The receipt reserves the same deposit ID used by the original deposit client.
 Release, cancellation and expiry handlers are pending. Use synthetic
 deposits for local testing until recovery is available.
 
+The operator reported a passing Surfpool suite for the quorum-gated mint
+on `solchaintest1`. The suite exercised minting into escrow, rejection of
+insufficient approvals and changed terms, the supply cap, and replay
+protection across the HTLC and legacy deposit paths.
+
 The existing single-operator instructions retain their current authority.
 
 The operator reported a passing Surfpool integration run on

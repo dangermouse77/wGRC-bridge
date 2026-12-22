@@ -41,6 +41,11 @@ test("mints wGRC once per deposit ID, locks and settles withdrawals, and refunds
     PublicKey.findProgramAddressSync([Buffer.from(seed), ...seeds], program.programId)[0];
   const bridge = pda("bridge");
   const mint = pda("mint");
+  const [existingBridge, existingMint] = await connection.getMultipleAccountsInfo(
+    [bridge, mint], "confirmed",
+  );
+  assert.ok(existingBridge === null && existingMint === null,
+    "Local test ledger already has bridge or mint state. Start a fresh offline validator, deploy the program, then rerun the suite.");
   const [programData] = PublicKey.findProgramAddressSync(
     [program.programId.toBuffer()],
     UPGRADEABLE_LOADER,

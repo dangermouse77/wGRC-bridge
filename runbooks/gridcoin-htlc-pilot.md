@@ -29,7 +29,7 @@ authorization, rejection of invalid keys, the recorded set and one-time
 initialization. Build the program and IDL from the same revision.
 
 For a Surfpool instance that cannot load SBPF v3, start it with
-`surfpool start --offline --no-deploy` and build a local-only v0
+`surfpool start --offline --no-deploy --port 8909 --ws-port 8910` and build a local-only v0
 artifact with Anchor 1.2.2's platform-tools version.
 
 ```bash
@@ -38,9 +38,11 @@ cargo build-sbf --tools-version v1.57 --arch v0 \
   --sbf-out-dir target/surfpool-v0
 ```
 
-Deploy `target/surfpool-v0/wgrc_bridge.so` to the local RPC with the
-test wallet as upgrade authority and run `npm test` against that RPC.
-Use the IDL from the same source revision.
+Deploy `target/surfpool-v0/wgrc_bridge.so` to `http://127.0.0.1:8909`
+with `solana program deploy --use-rpc` and the test wallet as upgrade
+authority. Run `npm test` against that RPC with the same wallet and the
+IDL from the same source revision. The operator reported one passing
+integration suite and zero failures on `solchaintest1`.
 
 After the program upgrade has been tested, use the existing Devnet
 upgrade procedure with the program upgrade authority. For initialization,

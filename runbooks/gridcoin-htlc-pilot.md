@@ -276,7 +276,37 @@ Attestation repeats inspection and writes the validator address, hex
 digest and base64 Ed25519 signature to a new file. Collect two distinct
 approvals for the same digest. The pilot accepts a Gridcoin tip within
 30 minutes and a finalized Devnet slot within two minutes of local UTC.
-The coordinator must recheck funding and deadlines before minting.
+
+### Coordinator mint submission
+
+On a fresh offline Surfpool ledger, deploy the local v0 build as above.
+With the local provider URL and deployment wallet still exported, run
+
+```bash
+node --test tests/deposit-approval.cjs tests/deposit-mint.cjs &&
+WGRC_SURFPOOL_TIME_TRAVEL=1 npm test
+```
+
+The integration suite uses synthetic Gridcoin terms and temporary signers.
+Look for `Coordinator quorum mint verified in pending escrow` followed by
+the release, cancellation and expiry success message. No funding or real
+approval files are needed. Restart with a fresh ledger before repeating.
+
+For a funded Testnet deposit only, the coordinator uses the public proposal,
+two approval files, its assigned Gridcoin RPC and a funded Devnet fee payer
+in `ANCHOR_WALLET`. This command submits a real Devnet transaction.
+
+```bash
+ANCHOR_PROVIDER_URL=https://api.devnet.solana.com node scripts/deposit-approval.cjs mint \
+  proposal.json approval-solchaintest1.json approval-solchaintest2.json
+```
+
+The command repeats funded inspection, including deadlines and replay checks,
+then verifies two distinct configured signatures over the current digest.
+Both native verification instructions immediately precede the mint in one
+transaction. Record the transaction signature, swap and vault. The tokens
+remain in pending escrow. If confirmation times out, check the swap and
+outpoint on Devnet before retrying. Never send a second funding payment.
 
 ## Relayer connectivity
 

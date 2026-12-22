@@ -338,7 +338,7 @@ test("mints wGRC once per deposit ID, locks and settles withdrawals, and refunds
     const approvals = attesters.slice(0, 2).map(key => approve(key, payload));
     const send = (instructions = approvals) => program.methods.mintHtlcDeposit(input)
       .accountsStrict(accounts).preInstructions(instructions).rpc();
-    return { accounts, approvals, send, id };
+    return { accounts, approvals, send, id, payload };
   }
   const htlc = depositFixture(terms);
   const { swap, vault, outpoint, depositReceipt } = htlc.accounts;
@@ -358,7 +358,19 @@ test("mints wGRC once per deposit ID, locks and settles withdrawals, and refunds
   assert.deepEqual(await connection.getMultipleAccountsInfo([swap, vault, outpoint, depositReceipt], "confirmed"),
     [null, null, null, null]);
   await assertSupplyAndBalance(initialSupply);
-  await htlc.send();
+  const { submitMint } = require("../scripts/deposit-approval.cjs");
+  const { ed25519 } = require("@noble/curves/ed25519");
+  const digest = createHash("sha256").update(htlc.payload).digest();
+  const files = attesters.slice(1).map(key => ({
+    validator: String(key.publicKey), digest: digest.toString("hex"),
+    signature: Buffer.from(ed25519.sign(digest, key.secretKey.subarray(0, 32))).toString("base64"),
+  }));
+  const coordinate = approvals => submitMint(program, htlc.payload, configured.validators.map(String), approvals);
+  await assert.rejects(coordinate([files[0], files[0]]), /Duplicate validator/);
+  await assert.rejects(coordinate([files[0], { ...files[1], signature: files[0].signature }]), /Invalid approval signature/);
+  const minted = await coordinate(files);
+  assert.equal(minted.swap, String(swap));
+  assert.equal(minted.vault, String(vault));
   const escrow = await program.account.depositEscrow.fetch(swap, "confirmed");
   assert.ok(escrow.terms.recipient.equals(holder.publicKey));
   assert.ok(escrow.outcome.pending);
@@ -366,6 +378,7 @@ test("mints wGRC once per deposit ID, locks and settles withdrawals, and refunds
   const locked = await getAccount(connection, vault, "confirmed");
   assert.ok(locked.owner.equals(swap));
   assert.equal(locked.amount, 100n);
+  console.log("Coordinator quorum mint verified in pending escrow", minted.signature);
   await assert.rejects(depositFixture({ ...terms, vout: 8 }).send(), /already in use/i);
   const otherHash = [...Buffer.alloc(32, 15)];
   await assert.rejects(depositFixture({ ...terms, secretHash: otherHash }).send(), /already in use/i);

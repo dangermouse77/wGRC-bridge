@@ -118,15 +118,70 @@ async function deployment(p) {
   const bytes = payload(p, { genesis: new PublicKey(await connection.getGenesisHash()).toBuffer(),
     program: program.programId.toBuffer(), bridge: bridge.toBuffer(), mint: mint.toBuffer(),
     recipient: new PublicKey(p.recipient).toBuffer(), version: BigInt(set.version.toString()) });
-  const outpoint = bytes.subarray(344, 380);
-  const legacy = sha(Buffer.concat([Buffer.from("WGRC-DEPOSIT-V1\0"), genesis, outpoint]));
+  const accounts = mintAccounts(program.programId, bytes);
   const used = await connection.getMultipleAccountsInfo([
-    pda("swap", bytes.subarray(180, 212)), pda("deposit", legacy),
-    pda("swap_deposit_outpoint", outpoint.subarray(0, 32), outpoint.subarray(32)),
+    accounts.swap, accounts.depositReceipt, accounts.outpoint,
   ], "finalized");
   assert.ok(used.every(account => account === null), "Swap or outpoint already used");
   await require("./supply-limit.cjs").assertDepositCapacity(BigInt(p.amountBaseUnits));
   return { bytes, connection, validators: set.validators.map(String) };
+}
+
+function mintAccounts(id, bytes) {
+  const { PublicKey, SystemProgram, SYSVAR_INSTRUCTIONS_PUBKEY } = require("@solana/web3.js");
+  const { TOKEN_PROGRAM_ID } = require("@solana/spl-token");
+  const pda = (seed, ...args) => PublicKey.findProgramAddressSync([Buffer.from(seed), ...args], id)[0];
+  const bridge = pda("bridge");
+  const swap = pda("swap", bytes.subarray(180, 212));
+  const legacy = sha(Buffer.concat([Buffer.from("WGRC-DEPOSIT-V1\0"), genesis, bytes.subarray(344, 380)]));
+  return {
+    bridge, mint: pda("mint"), swap, vault: pda("swap_vault", swap.toBuffer()),
+    validatorSet: pda("validator_set", bridge.toBuffer()), supplyLimit: pda("supply_limit"),
+    outpoint: pda("swap_deposit_outpoint", bytes.subarray(344, 376), bytes.subarray(376, 380)),
+    depositReceipt: pda("deposit", legacy), instructions: SYSVAR_INSTRUCTIONS_PUBKEY,
+    tokenProgram: TOKEN_PROGRAM_ID, systemProgram: SystemProgram.programId,
+  };
+}
+
+function approvalInstructions(bytes, validators, approvals) {
+  const { ed25519 } = require("@noble/curves/ed25519");
+  const { Ed25519Program, PublicKey } = require("@solana/web3.js");
+  const message = sha(bytes);
+  assert.equal(approvals.length, 2, "Supply exactly two approvals");
+  const seen = new Set();
+  return approvals.map(({ validator, digest, signature }) => {
+    assert.ok(validators.includes(validator), "Unknown validator");
+    assert.ok(!seen.has(validator), "Duplicate validator");
+    seen.add(validator);
+    assert.ok(digest === message.toString("hex"), "Approval digest mismatch");
+    const publicKey = new PublicKey(validator).toBuffer();
+    assert.ok(typeof signature === "string" && signature.length === 88, "Invalid approval encoding");
+    const raw = Buffer.from(signature, "base64");
+    assert.ok(raw.length === 64 && raw.toString("base64") === signature &&
+      ed25519.verify(raw, message, publicKey, { zip215: false }), "Invalid approval signature");
+    return Ed25519Program.createInstructionWithPublicKey({ publicKey, message, signature: raw });
+  });
+}
+
+async function submitMint(program, bytes, validators, approvals) {
+  const { BN } = require("@anchor-lang/core");
+  const { PublicKey } = require("@solana/web3.js");
+  const instructions = approvalInstructions(bytes, validators, approvals);
+  // Decode the exact signed payload. Never take separate transaction terms from the caller.
+  const u64 = offset => new BN(bytes.readBigUInt64LE(offset).toString());
+  const terms = {
+    secretHash: [...bytes.subarray(180, 212)], gross: u64(212), net: u64(220),
+    feeBps: bytes.readUInt16LE(228), t1: u64(230), t2: u64(238),
+    recipient: new PublicKey(bytes.subarray(246, 278)),
+    claimKey: [...bytes.subarray(278, 311)], refundKey: [...bytes.subarray(311, 344)],
+    txid: [...bytes.subarray(344, 376)], vout: bytes.readUInt32LE(376),
+    scriptHash: [...bytes.subarray(380, 412)],
+  };
+  const accounts = mintAccounts(program.programId, bytes);
+  const signature = await program.methods.mintHtlcDeposit(terms)
+    .accountsStrict({ ...accounts, payer: program.provider.wallet.publicKey })
+    .preInstructions(instructions).rpc();
+  return { signature, swap: String(accounts.swap), vault: String(accounts.vault) };
 }
 
 function signDeposit(hash, refundKey) {
@@ -144,9 +199,11 @@ function signDeposit(hash, refundKey) {
 }
 
 async function main() {
-  const [mode, input, output, ...rest] = process.argv.slice(2);
-  assert.ok(input && !rest.length && (["inspect", "preflight"].includes(mode) ? !output :
-    ["export", "attest"].includes(mode) && output), "Use export RECOVERY PROPOSAL | preflight PROPOSAL | inspect PROPOSAL | attest PROPOSAL APPROVAL");
+  const [mode, input, ...files] = process.argv.slice(2);
+  const counts = { inspect: 0, preflight: 0, export: 1, attest: 1, mint: 2 };
+  assert.ok(input && counts[mode] === files.length && files.every(Boolean),
+    "Use export RECOVERY PROPOSAL | preflight PROPOSAL | inspect PROPOSAL | attest PROPOSAL APPROVAL | mint PROPOSAL APPROVAL1 APPROVAL2");
+  const [output] = files;
   const record = JSON.parse(fs.readFileSync(input, "utf8"));
   const p = Object.fromEntries(fields.map(key => [key, record[key]]));
   if (mode === "export") {
@@ -181,6 +238,15 @@ async function main() {
   const tipTime = typeof tip.time === "string" ? Date.parse(tip.time) / 1000 : tip.time;
   checkTimes(p, tipTime, solTime);
   const digest = sha(bytes);
+  if (mode === "mint") {
+    const { AnchorProvider, Program, Wallet } = require("@anchor-lang/core");
+    const approvals = files.map(file => JSON.parse(fs.readFileSync(file, "utf8")));
+    const provider = new AnchorProvider(connection, Wallet.local(), {
+      commitment: "finalized", preflightCommitment: "confirmed",
+    });
+    const program = new Program(require("../target/idl/wgrc_bridge.json"), provider);
+    Object.assign(evidence, await submitMint(program, bytes, validators, approvals));
+  }
   if (mode === "attest") {
     const { ed25519 } = require("@noble/curves/ed25519");
     const { Keypair } = require("@solana/web3.js");
@@ -195,7 +261,7 @@ async function main() {
     amountBaseUnits: p.amountBaseUnits, digest: digest.toString("hex") });
 }
 
-module.exports = { payload, checkTimes, inspectFunding };
+module.exports = { payload, checkTimes, inspectFunding, approvalInstructions, submitMint };
 if (require.main === module) main().catch(error => {
   console.error(error instanceof SyntaxError ? "Invalid JSON input" : error.message);
   process.exitCode = 1;

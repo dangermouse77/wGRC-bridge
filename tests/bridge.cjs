@@ -64,6 +64,17 @@ test("mints wGRC once per deposit ID, locks and settles withdrawals, and refunds
   assert.ok(settings.admin.equals(admin));
   assert.ok(settings.mintOperator.equals(operator.publicKey));
   assert.equal(settings.paused, false);
+  const setup = new Transaction();
+  for (const signer of [operator, holder]) {
+    setup.add(SystemProgram.transfer({
+      fromPubkey: admin,
+      toPubkey: signer.publicKey,
+      lamports: 10_000_000,
+    }));
+  }
+  setup.add(createAssociatedTokenAccountInstruction(admin, tokenAccount, holder.publicKey, mint));
+  await provider.sendAndConfirm(setup);
+
   const validatorSet = pda("validator_set", bridge.toBuffer());
   const validators = Array.from({ length: 3 }, () => Keypair.generate().publicKey);
   function initializeValidatorSet(keys, signer) {
@@ -96,17 +107,6 @@ test("mints wGRC once per deposit ID, locks and settles withdrawals, and refunds
     admin, bridge, mint, supplyLimit, systemProgram: SystemProgram.programId,
   }).rpc();
   assert.equal((await program.account.supplyLimit.fetch(supplyLimit)).maxSupply.toString(), "200000000000000");
-
-  const setup = new Transaction();
-  for (const signer of [operator, holder]) {
-    setup.add(SystemProgram.transfer({
-      fromPubkey: admin,
-      toPubkey: signer.publicKey,
-      lamports: 10_000_000,
-    }));
-  }
-  setup.add(createAssociatedTokenAccountInstruction(admin, tokenAccount, holder.publicKey, mint));
-  await provider.sendAndConfirm(setup);
 
   async function assertSupplyAndBalance(expected, balance = expected) {
     const mintState = await getMint(connection, mint, "confirmed");

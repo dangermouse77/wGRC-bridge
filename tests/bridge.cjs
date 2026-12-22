@@ -300,8 +300,10 @@ test("mints wGRC once per deposit ID, locks and settles withdrawals, and refunds
 
   const initialSupply = BigInt(mintAmount - burnAmount + 1);
   const deadline = Math.floor(Date.now() / 1000) + 8 * 3600;
+  const hashSecret = bytes => [...createHash("sha256").update(bytes).digest()];
+  const secret = Buffer.alloc(32, 11);
   const terms = {
-    secretHash: [...Buffer.alloc(32, 11)],
+    secretHash: hashSecret(secret),
     gross: new BN(100), net: new BN(100), feeBps: 0,
     t1: new BN(deadline + 21600), t2: new BN(deadline),
     recipient: holder.publicKey,
@@ -373,4 +375,69 @@ test("mints wGRC once per deposit ID, locks and settles withdrawals, and refunds
   await mintDeposit(operator, 100, legacy.id);
   await assert.rejects(legacy.send(), /already in use/i);
   await assertSupplyAndBalance(initialSupply + 200n, initialSupply + 100n);
+
+  function resolution(fixture, caller = admin, recipientTokens = null) {
+    return {
+      caller, bridge, validatorSet, mint, swap: fixture.accounts.swap,
+      vault: fixture.accounts.vault, tokenProgram: TOKEN_PROGRAM_ID, recipientTokens,
+    };
+  }
+  const release = (fixture, bytes, destination = tokenAccount) =>
+    program.methods.releaseHtlcDeposit(bytes).accountsStrict(resolution(fixture, admin, destination)).rpc();
+  const expire = fixture => program.methods.expireHtlcDeposit().accountsStrict(resolution(fixture)).rpc();
+  const dispute = (fixture, signer) => program.methods.cancelHtlcDeposit()
+    .accountsStrict(resolution(fixture, signer.publicKey)).signers([signer]).rpc();
+  async function checkOutcome(fixture, outcome) {
+    const accounts = fixture.accounts;
+    const record = await program.account.depositEscrow.fetch(accounts.swap, "confirmed");
+    assert.deepEqual(Object.keys(record.outcome), [outcome]);
+    assert.equal(await connection.getAccountInfo(accounts.vault, "confirmed"), null);
+    assert.ok((await program.account.depositOutpoint.fetch(accounts.outpoint, "confirmed")).swap.equals(accounts.swap));
+  }
+  await assert.rejects(release(htlc, secret), /DepositWindow/);
+  await assert.rejects(expire(htlc), /DepositWindow/);
+  await assert.rejects(dispute(htlc, operator), /Unauthorized/);
+  const disputed = depositFixture({ ...terms, secretHash: otherHash, vout: 10 });
+  await disputed.send();
+  await dispute(disputed, attesters[2]);
+  await checkOutcome(disputed, "canceled");
+  await assertSupplyAndBalance(initialSupply + 200n, initialSupply + 100n);
+
+  // Clock changes affect the entire local validator. Opt in on an isolated Surfpool ledger.
+  if (process.env.WGRC_SURFPOOL_TIME_TRAVEL !== "1") return;
+  async function advanceClock(seconds) {
+    const response = await fetch(connection.rpcEndpoint, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "surfnet_timeTravel",
+        params: [{ absoluteTimestamp: seconds * 1000 }] }),
+    });
+    const reply = await response.json();
+    assert.ok(response.ok && !reply.error, JSON.stringify(reply.error));
+  }
+  const invalidSecrets = [];
+  for (const length of [31, 33]) {
+    const bytes = Buffer.alloc(length, 7);
+    const fixture = depositFixture({ ...terms, secretHash: hashSecret(bytes), vout: length });
+    await fixture.send();
+    invalidSecrets.push({ fixture, bytes });
+  }
+  await advanceClock(escrow.createdAt.toNumber() + 7200);
+  await assert.rejects(dispute(htlc, attesters[0]), /DepositWindow/);
+  for (const { fixture, bytes } of invalidSecrets) {
+    await assert.rejects(release(fixture, bytes), /InvalidPreimage/);
+  }
+  await assert.rejects(release(htlc, Buffer.alloc(32)), /InvalidPreimage/);
+  await assert.rejects(release(htlc, secret, invalidSecrets[0].fixture.accounts.vault), /InvalidDepositRecipient/);
+  await assertSupplyAndBalance(initialSupply + 400n, initialSupply + 100n);
+  await release(htlc, secret);
+  await checkOutcome(htlc, "released");
+  await assertSupplyAndBalance(initialSupply + 400n, initialSupply + 200n);
+  await advanceClock(deadline + 60);
+  for (const { fixture, bytes } of invalidSecrets) {
+    await assert.rejects(release(fixture, bytes), /DepositWindow/);
+    await expire(fixture);
+    await checkOutcome(fixture, "expired");
+  }
+  await assertSupplyAndBalance(initialSupply + 200n);
+  console.log("HTLC deposit release, cancellation and expiry passed");
 });

@@ -99,8 +99,17 @@ depositor signature and Gridcoin funding off chain.
 
 The swap, vault, outpoint and canonical legacy receipt initialize atomically.
 The receipt reserves the same deposit ID used by the original deposit client.
-Release, cancellation and expiry handlers are pending. Use synthetic
-deposits for local testing until recovery is available.
+During the first hour any configured validator can cancel and burn the
+deposit. From challenge end until T2, any caller can submit a matching
+32-byte preimage for release to the recorded recipient. The transaction
+and `DepositReleased` event publish the secret. At T2 anyone can expire
+and burn the deposit. Each outcome processes the entire vault balance,
+including unsolicited transfers, and returns vault rent to the caller.
+The permanent swap and outpoint records prevent reuse.
+
+Run `WGRC_SURFPOOL_TIME_TRAVEL=1 npm test` on an isolated local Surfpool
+ledger to advance through both deadlines. Without this flag the suite
+exercises cancellation and early rejection only for these handlers.
 
 The operator reported a passing Surfpool suite for the quorum-gated mint
 on `solchaintest1`. The suite exercised minting into escrow, rejection of

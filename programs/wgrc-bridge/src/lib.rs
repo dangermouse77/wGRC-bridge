@@ -85,6 +85,35 @@ pub mod wgrc_bridge {
         Ok(())
     }
 
+    pub fn release_htlc_deposit(ctx: Context<ResolveDeposit>, preimage: Vec<u8>) -> Result<()> {
+        let a = ctx.accounts;
+        let now = Clock::get()?.unix_timestamp;
+        require!(now >= a.swap.challenge_end() && now < a.swap.terms.t2, BridgeError::DepositWindow);
+        let secret: [u8; 32] = preimage.try_into().map_err(|_| error!(BridgeError::InvalidPreimage))?;
+        require!(solana_sha256_hasher::hash(&secret).to_bytes() == a.swap.terms.secret_hash,
+            BridgeError::InvalidPreimage);
+        let destination = a.recipient_tokens.as_ref().ok_or(BridgeError::InvalidDepositRecipient)?;
+        require!(destination.owner == a.swap.terms.recipient && destination.mint == a.mint.key()
+            && destination.key() != a.vault.key(), BridgeError::InvalidDepositRecipient);
+        a.finish(DepositOutcome::Released, ctx.bumps.swap)?;
+        emit!(DepositReleased { swap: a.swap.key(), preimage: secret });
+        Ok(())
+    }
+
+    pub fn cancel_htlc_deposit(ctx: Context<ResolveDeposit>) -> Result<()> {
+        let a = ctx.accounts;
+        require!(a.validator_set.validators.contains(&a.caller.key())
+            && a.validator_set.version == a.swap.validator_version, BridgeError::Unauthorized);
+        require!(Clock::get()?.unix_timestamp < a.swap.challenge_end(), BridgeError::DepositWindow);
+        a.finish(DepositOutcome::Canceled, ctx.bumps.swap)
+    }
+
+    pub fn expire_htlc_deposit(ctx: Context<ResolveDeposit>) -> Result<()> {
+        let a = ctx.accounts;
+        require!(Clock::get()?.unix_timestamp >= a.swap.terms.t2, BridgeError::DepositWindow);
+        a.finish(DepositOutcome::Expired, ctx.bumps.swap)
+    }
+
     /// Amounts are in base units. The operator verifies the Gridcoin deposit off-chain.
     pub fn mint_deposit(
         ctx: Context<MintDeposit>,
@@ -396,6 +425,67 @@ pub enum DepositOutcome {
 #[derive(InitSpace)]
 pub struct DepositOutpoint {
     pub swap: Pubkey,
+}
+
+#[event]
+pub struct DepositReleased {
+    pub swap: Pubkey,
+    pub preimage: [u8; 32],
+}
+
+impl DepositEscrow {
+    fn challenge_end(&self) -> i64 {
+        self.created_at.saturating_add(3600)
+    }
+}
+
+#[derive(Accounts)]
+pub struct ResolveDeposit<'info> {
+    #[account(mut)]
+    pub caller: Signer<'info>,
+    #[account(seeds = [b"bridge"], bump)]
+    pub bridge: Account<'info, Bridge>,
+    #[account(seeds = [b"validator_set", bridge.key().as_ref()], bump, has_one = bridge)]
+    pub validator_set: Account<'info, ValidatorSet>,
+    #[account(mut, seeds = [b"mint"], bump)]
+    pub mint: Account<'info, Mint>,
+    #[account(mut, seeds = [b"swap", swap.terms.secret_hash.as_ref()], bump,
+        constraint = matches!(swap.outcome, DepositOutcome::Pending) @ BridgeError::DepositResolved)]
+    pub swap: Account<'info, DepositEscrow>,
+    #[account(mut, seeds = [b"swap_vault", swap.key().as_ref()], bump,
+        token::mint = mint, token::authority = swap)]
+    pub vault: Account<'info, TokenAccount>,
+    pub token_program: Program<'info, Token>,
+    #[account(mut)]
+    pub recipient_tokens: Option<Account<'info, TokenAccount>>,
+}
+
+impl<'info> ResolveDeposit<'info> {
+    fn finish(&mut self, outcome: DepositOutcome, bump: u8) -> Result<()> {
+        let seeds: &[&[u8]] = &[b"swap", &self.swap.terms.secret_hash, &[bump]];
+        let signer = &[seeds];
+        let authority = self.swap.to_account_info();
+        let vault = self.vault.to_account_info();
+        let program = self.token_program.key();
+        // Unsolicited token transfers must never prevent vault closure.
+        let balance = self.vault.amount;
+        require!(balance >= self.swap.terms.net, BridgeError::InvalidDepositTerms);
+        if matches!(outcome, DepositOutcome::Released) {
+            let to = self.recipient_tokens.as_ref().ok_or(BridgeError::InvalidDepositRecipient)?;
+            token::transfer(CpiContext::new(program, Transfer {
+                from: vault.clone(), to: to.to_account_info(), authority: authority.clone(),
+            }).with_signer(signer), balance)?;
+        } else {
+            token::burn(CpiContext::new(program, Burn {
+                mint: self.mint.to_account_info(), from: vault.clone(), authority: authority.clone(),
+            }).with_signer(signer), balance)?;
+        }
+        token::close_account(CpiContext::new(program, token::CloseAccount {
+            account: vault, destination: self.caller.to_account_info(), authority,
+        }).with_signer(signer))?;
+        self.swap.outcome = outcome;
+        Ok(())
+    }
 }
 
 #[derive(Accounts)]
@@ -715,4 +805,12 @@ pub enum BridgeError {
     InvalidQuorum,
     #[msg("Invalid HTLC deposit terms or insufficient time remaining.")]
     InvalidDepositTerms,
+    #[msg("The deposit has already reached a terminal outcome.")]
+    DepositResolved,
+    #[msg("The deposit is outside the permitted time window.")]
+    DepositWindow,
+    #[msg("Expected the matching 32-byte preimage.")]
+    InvalidPreimage,
+    #[msg("Expected a wGRC token account owned by the recorded recipient.")]
+    InvalidDepositRecipient,
 }

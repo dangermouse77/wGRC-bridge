@@ -171,12 +171,27 @@ done
   wallet signed and verified a fresh challenge with both working keys and
   reported ownership of only its assigned reserve key.
 
+## Devnet deposit escrow upgrade
+
+The operator reported a successful SBPF v3 upgrade using Agave 4.1.2
+after resuming the interrupted upload with its original buffer.
+The upgrade signature was
+`3iJTVVKGU7SZiMdjwcMgivto29U4yVazuiQjVLMmNvfMXuw71LdQza7mxKtXKCQ1KUUyA7w7pQeQ9eUMBBw15KRx`.
+The validator-set check verified
+`AuFLQbHhNFmgQUGsucFCxjJKCUphvg3Sjqs3YNBVSFzk`. The supply check
+reported 87,576 wGRC against a cap of 2,000,000 wGRC. The status script
+reported 0 GRC in the queried reserve. Reserve coverage and live HTLC
+funding remain open.
+
 ## Prepare a Gridcoin Testnet HTLC deposit
 
 Run on the user's Linux wallet host with the pinned Gridcoin build, Node
 22 or later, repository dependencies and matching bridge IDL. Set
 `GRC_RPC_URL`, `GRC_RPC_USER`, and `GRC_RPC_PASSWORD` for the user's
 Testnet wallet. Set `RECIPIENT` to the intended Devnet wallet public key.
+On a separate host, set `GRC_RPC_URL` explicitly. The default is
+`http://127.0.0.1:25715`. The client reads the user-wallet RPC settings
+from its environment.
 
 ```bash
 export ANCHOR_PROVIDER_URL=https://api.devnet.solana.com

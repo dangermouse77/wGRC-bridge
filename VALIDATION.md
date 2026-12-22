@@ -852,6 +852,12 @@ All cases below are pending.
 | [ ] | Fund a deposit HTLC and submit it before confirmation depth, with mismatched terms, and after its outpoint has been spent. Then run a valid deposit with two independent approvals. Attempt release before the challenge delay ends, then release before `T2` and have a validator sweep the GRC. | Validators attest only to the matching unspent output at the required depth and with sufficient time remaining. One mint funds escrow. After the delay, a valid reveal pays the recorded recipient, publishes the preimage, and enables a confirmed claim directly to the reserve. Verify the actual reserve output. |
 | [ ] | During the delay, have one validator cancel a disputed deposit. Separately, withhold quorum on a funded HTLC and withhold the reveal on another deposit with funded escrow. Refund using the saved redeem scripts with the original client offline. | Cancellation burns the disputed escrow and prevents release. Without quorum, there is no mint and the user refunds after `T1`. Without a reveal, anyone can burn the escrow after `T2` and the user refunds after `T1`. Each case reconciles on both chains. |
 
+The valid deposit path passed for Deposit 001. Two matching approvals led
+to a Devnet escrow mint and finalized release of 1 wGRC. The Gridcoin
+claim credited 0.999 GRC to the configured reserve at output 0, verified
+at 19 confirmations. The full negative-case and recovery exercises remain
+open. See the [pilot evidence](runbooks/gridcoin-htlc-pilot.md#deposit-001-live-pilot-status).
+
 #### 7.4 — Withdrawals
 
 | Status | Test | Expected result |

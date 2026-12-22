@@ -322,13 +322,26 @@ Devnet mint of 1 wGRC into escrow.
 | Swap | `DS1ruu6q2HjEefFP4MdnkhW5o2FjDmRibnioLWaURm6J` |
 | Vault | `BzSFnp7pCMQp5NEr43sbtpKaFWt8rcjNiCrEUGsKCHSg` |
 
-Release, Gridcoin claim and reserve credit have no recorded results yet.
-Verify the finalized escrow is pending, the vault holds 100000000 base
-units and the Gridcoin output is still unspent. Release on Solana after
-the challenge period and before T2. Use the preimage from the finalized
-release to claim on Gridcoin to the reserve, then verify reserve credit.
-If T2 has passed without release, expire the escrow and recover the
-unspent Gridcoin output once its T1 refund is eligible.
+The operator verified the pending vault held 100000000 base units and
+released 1 wGRC after the challenge period. The finalized swap reported
+`released`.
+
+| Settlement evidence | Value |
+| --- | --- |
+| Devnet release transaction | `3u9asnMmXWUw7KQVYTLEEqQ7nkfyEHpzPxpoRSDwr5wXpAqeLC2RUWQF3KY3EXH2gowF4zCMneV1T5AvobP8Sg5A` |
+| Recipient token account | `9BPhbnYfAacZC61gfgEcN6X5y1YFf6rAkc1FVsfRPKhx` |
+| Gridcoin claim transaction | `579ddc20687a02fac116484fd904a171e4f9577fcea30a14a1ce3e0eadea225e` |
+| Reserve credit | `0.99900000 GRC` at output 0 to `2N7g6xVPeq9u9vSVotRyDmC4qgk4msq2Exm` |
+
+The claim spent the original funding outpoint. The operator subsequently
+observed 18 confirmations on `gridtestbridge1` in block
+`a841532e1c29e883815598d7622cdeb3c3c32d528d95a34165e361d8f4d612ee`.
+Deposit 001 is complete under the pilot's six-confirmation settlement rule.
+At 19 confirmations, the operator decoded the claim again and verified that
+output 0 paid 0.99900000 GRC to the multisig address configured as
+`gridcoin_deposit_address`. The decoded output establishes the destination
+and amount. A wallet-wide `getbalance` does not report an address-specific
+reserve balance. The current unspent status of output 0 was not checked.
 
 ## Relayer connectivity
 

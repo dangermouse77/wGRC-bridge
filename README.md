@@ -859,7 +859,7 @@ lifetime of the deployment. Production deployment approval belongs to Phase 8.
     [HTLC claim and refund keys](runbooks/gridcoin-htlc-pilot.md#htlc-working-keys).
 - [x] Initialize the Solana bridge with exactly three distinct validator keys.
   See the [Devnet initialization procedure](runbooks/gridcoin-htlc-pilot.md#initialize-the-solana-validator-set).
-- [ ] Require at least two distinct configured validators to approve identical
+- [x] Require at least two distinct configured validators to approve identical
   terms. Bind approvals to the bridge deployment and its validator-set
   version.
 - [ ] Rehearse signer replacement as a deployment migration. Pause new
@@ -873,10 +873,17 @@ lifetime of the deployment. Production deployment approval belongs to Phase 8.
 
 #### 7.3 — Deliver the first complete deposit (GRC to wGRC)
 
+Deposit 001 completed on Gridcoin Testnet and Solana Devnet. Two configured
+validators approved the same 1 GRC deposit. The coordinator minted into
+escrow, the finalized release delivered 1 wGRC, and the Gridcoin claim
+credited 0.999 GRC to the configured multisig reserve. The reserve output
+was verified at 19 confirmations. See the
+[live pilot evidence](runbooks/gridcoin-htlc-pilot.md#deposit-001-live-pilot-status).
+
 - [x] Verify the Solana deposit escrow lifecycle on Surfpool, including
   quorum-gated minting, preimage release, validator cancellation and
   permissionless expiry. See the [approval verification results](docs/swap-approvals.md#quorum-verification).
-- [ ] The client generates a fresh 32-byte secret and funds a Gridcoin HTLC
+- [x] The client generates a fresh 32-byte secret and funds a Gridcoin HTLC
   with the bridge claim key, the user's refund key, hash `H`, and deadline
   `T1`. Save the redeem script and refund details for the user before broadcast.
 - [ ] Each validator reconstructs the contract address and verifies the output
@@ -886,7 +893,7 @@ lifetime of the deployment. Production deployment approval belongs to Phase 8.
   With a quorum, `mint_htlc_deposit` mints into the recorded escrow subject to the
   supply cap. During a release delay, any validator can cancel a disputed
   deposit and burn the escrowed tokens.
-- [ ] After the delay and before `T2`, a matching 32-byte preimage releases
+- [x] After the delay and before `T2`, a matching 32-byte preimage releases
   wGRC to the recorded recipient and publishes the secret on Solana. Any
   validator can use it to claim the GRC directly into the reserve. Track the
   claim through confirmation and verify the actual reserve output.

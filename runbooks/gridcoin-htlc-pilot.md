@@ -28,6 +28,20 @@ authority through `[test] upgradeable = true`. The bridge test covers admin
 authorization, rejection of invalid keys, the recorded set and one-time
 initialization. Build the program and IDL from the same revision.
 
+For a Surfpool instance that cannot load SBPF v3, start it with
+`surfpool start --offline --no-deploy` and build a local-only v0
+artifact with Anchor 1.2.2's platform-tools version.
+
+```bash
+cargo build-sbf --tools-version v1.57 --arch v0 \
+  --manifest-path programs/wgrc-bridge/Cargo.toml \
+  --sbf-out-dir target/surfpool-v0
+```
+
+Deploy `target/surfpool-v0/wgrc_bridge.so` to the local RPC with the
+test wallet as upgrade authority and run `npm test` against that RPC.
+Use the IDL from the same source revision.
+
 After the program upgrade has been tested, use the existing Devnet
 upgrade procedure with the program upgrade authority. For initialization,
 set `ANCHOR_PROVIDER_URL` to a supported Devnet endpoint and

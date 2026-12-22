@@ -64,9 +64,39 @@ async function inspectFunding(rpc, p, script) {
   const out = tx.vout[p.vout];
   assert.ok(out?.n === p.vout && out.scriptPubKey.hex === script
     && baseUnits(out.value) === BigInt(p.amountBaseUnits), "Funding output mismatch");
-  const unspent = await rpc("gettxout", p.txid, p.vout, true);
-  assert.ok(unspent && unspent.scriptPubKey.hex === script && unspent.confirmations >= 6
-    && baseUnits(unspent.value) === BigInt(p.amountBaseUnits), "Missing, spent or inconsistent HTLC output");
+  const tip = await rpc("getbestblockhash");
+  const height = await rpc("getblockcount");
+  assert.ok(Number.isSafeInteger(height) && height - block.height >= 5
+    && height - block.height <= 1440, "Funding outside the pilot inspection range");
+  function checkInputs(transaction) {
+    assert.ok(Array.isArray(transaction?.vin) && transaction.vin.length > 0, "Missing transaction inputs");
+    assert.ok(transaction.vin.every(input => input.coinbase !== undefined ||
+      (/^[a-f0-9]{64}$/.test(input.txid) && Number.isInteger(input.vout))), "Invalid transaction inputs");
+    assert.ok(!transaction.vin.some(input => input.txid === p.txid && input.vout === p.vout),
+      "HTLC output already spent or has a pending spend");
+  }
+  for (let n = block.height; n <= height; n++) {
+    const hash = await rpc("getblockhash", n);
+    const current = n === block.height ? block : await rpc("getblock", hash, true);
+    assert.ok(current.hash === hash && current.height === n && Array.isArray(current.tx)
+      && current.tx.length > 0, "Missing active block transactions");
+    if (n === block.height) assert.ok(hash === tx.blockhash && current.tx.some(entry => entry.txid === p.txid),
+      "Funding transaction missing from its block");
+    for (const transaction of current.tx) checkInputs(transaction);
+  }
+  const mempool = async () => {
+    const ids = await rpc("getrawmempool");
+    assert.ok(Array.isArray(ids) && ids.every(id => /^[a-f0-9]{64}$/.test(id)), "Invalid mempool snapshot");
+    return ids.sort();
+  };
+  const before = await mempool();
+  for (const id of before) {
+    const pending = await rpc("getrawtransaction", id, true);
+    assert.equal(pending.txid, id);
+    checkInputs(pending);
+  }
+  assert.deepEqual(await mempool(), before, "Gridcoin mempool changed. Retry inspection.");
+  assert.equal(await rpc("getbestblockhash"), tip, "Gridcoin tip changed. Retry inspection.");
   return { blockhash: tx.blockhash, confirmations: tx.confirmations };
 }
 

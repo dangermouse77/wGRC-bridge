@@ -250,8 +250,10 @@ digest. Send only `proposal.json` to the validators. Each relayer uses
 its own bridge RPC configuration. Before funding run
 `node scripts/deposit-approval.cjs preflight proposal.json` on every VM.
 Compare the digest and recipient. Preflight skips funding checks and
-produces no attestation. Confirm that the pinned nodes support
-`gettxout txid vout true` including mempool spends before funding.
+produces no attestation. The pinned build lacks `gettxout`. Inspection
+scans inputs in detailed active blocks from funding through the tip
+(up to 1,440 blocks after funding), and checks the mempool for spends.
+It rejects incomplete data or a tip or mempool change during inspection.
 
 After six confirmations run on each participating relayer with
 `WGRC_ATTESTER_KEYPAIR` pointing to its own Solana attester JSON.

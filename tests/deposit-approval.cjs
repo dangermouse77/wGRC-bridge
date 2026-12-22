@@ -24,10 +24,19 @@ test("active funding must match the exact unspent output", async () => {
   const out = { n: 7, value: "1.00000001", scriptPubKey: { hex: "abcd" }, confirmations: 6 };
   const blockhash = "cc".repeat(32);
   const replies = { getrawtransaction: { txid: p.txid, vout: { 7: out }, confirmations: 6, blockhash },
-    getblock: { height: 15 }, getblockhash: blockhash, gettxout: out };
-  const check = () => inspectFunding(async method => replies[method], p, "abcd");
+    getblockhash: blockhash, getblockcount: 20, getbestblockhash: blockhash, getrawmempool: [] };
+  let vin = [{ coinbase: "00" }];
+  const check = () => {
+    let height = 15;
+    return inspectFunding(async (method, arg) => {
+      if (method === "getblockhash") height = arg;
+      if (method === "getblock") return { hash: blockhash, height,
+        tx: [{ txid: p.txid, vin }] };
+      return replies[method];
+    }, p, "abcd");
+  };
   assert.equal((await check()).confirmations, 6);
-  replies.gettxout = null;
+  vin = [{ txid: p.txid, vout: p.vout }];
   await assert.rejects(check(), /spent/);
   replies.getblockhash = "00".repeat(32);
   await assert.rejects(check(), /active chain/);

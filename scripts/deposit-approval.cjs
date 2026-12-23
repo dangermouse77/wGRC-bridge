@@ -184,10 +184,16 @@ async function submitMint(program, bytes, validators, approvals) {
   return { signature, swap: String(accounts.swap), vault: String(accounts.vault) };
 }
 
-function signDeposit(hash, refundKey) {
+async function signDeposit(hash, refundKey) {
   const { secp256k1 } = require("@noble/curves/secp256k1");
   assert.ok(!process.stdin.isTTY, "Pipe the user's compressed refund WIF through stdin");
-  const wif = Buffer.from(require("bs58").decode(fs.readFileSync(0, "utf8").trim()));
+  let input = "";
+  process.stdin.setEncoding("utf8");
+  for await (const chunk of process.stdin) {
+    input += chunk;
+    assert.ok(input.length <= 128, "Invalid compressed WIF input");
+  }
+  const wif = Buffer.from(require("bs58").decode(input.trim()));
   try {
     assert.ok(wif.length === 38 && wif[33] === 1 &&
       sha(sha(wif.subarray(0, 34))).subarray(0, 4).equals(wif.subarray(34)), "Invalid compressed WIF");
@@ -218,7 +224,7 @@ async function main() {
   const hash = sha(Buffer.concat([Buffer.from("wGRC-depositor"), bytes]));
   const { secp256k1 } = require("@noble/curves/secp256k1");
   if (mode === "export") {
-    const depositorSignature = signDeposit(hash, p.refundKey);
+    const depositorSignature = await signDeposit(hash, p.refundKey);
     save(output, { ...p, depositorSignature });
     return;
   }

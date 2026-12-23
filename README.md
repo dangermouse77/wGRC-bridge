@@ -901,6 +901,12 @@ was verified at 19 confirmations. See the
   after `T1`. With a funded escrow and no reveal, anyone can trigger the burn
   after `T2` and the user refunds GRC after `T1`. Test refund from the saved
   redeem script with the original client offline.
+  - The no-quorum rehearsal produced one approval and found no Devnet escrow.
+    Gridcoin rejected the early refund, then mined the refund of 0.999 GRC
+    from the original HTLC outpoint. One confirmation was observed.
+    The six-confirmation check and the separate no-reveal expiry exercise
+    remain open. See the
+    [no-quorum refund evidence](runbooks/gridcoin-htlc-pilot.md#no-quorum-refund-rehearsal).
 
 #### 7.4 — Deliver withdrawals (wGRC to GRC)
 

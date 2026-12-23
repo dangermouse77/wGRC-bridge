@@ -343,6 +343,23 @@ output 0 paid 0.99900000 GRC to the multisig address configured as
 and amount. A wallet-wide `getbalance` does not report an address-specific
 reserve balance. The current unspent status of output 0 was not checked.
 
+### No-quorum refund rehearsal
+
+The operator funded `511b6a21899efc717fa789481f53f7028fd63cecde9a6788743f3e913ed002b3:1`
+with 1 Testnet GRC. Attestation before six confirmations was rejected.
+`solchaintest1` produced one approval at eight confirmations. Inspection
+at finalized Devnet slot 535920881 found the swap and outpoint unused.
+
+On `gridtestbridge1`, the refund wallet owned the refund key and the saved
+redeem script reproduced the funded HTLC address. Refund attempts before T1
+were rejected. A later attempt returned refund transaction
+`ef0c179a769871e1039091c61dba4e0656ba68e98c0ed92f6f57e7e93ce57814`.
+The decoded refund spent the original deposit outpoint and paid 0.99900000
+GRC at output 0 to `mg82pXccd1zcM9ZRu2GC7Rsmvey1wTsayG`. The operator
+observed one confirmation in block
+`b79070e67ea2aec7c16621989632d6fc45009e3ced83a6e514ca47a5e78d87f8`.
+The six-confirmation check remains pending.
+
 ## Relayer connectivity
 
 On 2026-12-20 the operator ran `node scripts/check-pilot.cjs` from the

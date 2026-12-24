@@ -870,6 +870,27 @@ and [no-quorum test evidence](runbooks/gridcoin-htlc-pilot.md#no-quorum-refund-r
 
 #### 7.4 — Withdrawals
 
+On `solchaintest1`, commit `48bed99` passed the offline Surfpool integration
+suite in 355.889 seconds (one test, zero failures, zero skips). The operator
+redeployed the existing recovery build on port 8909 with `--use-rpc` and
+`--max-sign-attempts 30`. The commit corrected the test fixtures so the
+valid 32-byte preimage exercises settlement after recovery.
+
+The run covered quorum deposit minting, release, cancellation, expiry,
+withdrawal lock, unfunded refund, competing funding proposals, permissionless
+settlement and single burn. Both funded recovery paths returned tokens to
+the owner, closed the vault and retained the funding record. Recovery left
+mint supply unchanged. Neither resolution could reverse the other.
+
+Local Surfpool deployment signature (not a Devnet transaction):
+
+```text
+4nArAsohz5y9rqY5JUcYNPUEdVb9GkNPhYfB8LhxK3Lf39gfkiAeGFVniUH8M86kEwzeq2KjeThnBJLkZXpEkghR
+```
+
+All 15 focused Node tests passed locally across withdrawal, preimage,
+deposit approval and HTLC deposit suites.
+
 Run `node --test tests/withdrawal-*.cjs` for simulated Gridcoin evidence.
 After rebuilding and deploying on fresh offline Surfpool with time travel,
 expect `Funded withdrawal recovery by refund and conflicting spend passed`.
@@ -888,7 +909,7 @@ On `solchaintest1`, commit `f240ec8` passed all ten focused Node tests.
 The funding tests used simulated Gridcoin RPC responses to exercise
 sequential signing, verification of saved transaction bytes before
 broadcast, and recovery by transaction ID. Live multisig RPC compatibility,
-funded settlement, and recovery remain open.
+cross-chain settlement and recovery remain open.
 
 On `solchaintest1`, commit `0ced1ce` passed all seven focused Node tests
 and the offline Surfpool suite. Two quorum-approved proposals raced for

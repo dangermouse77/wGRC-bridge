@@ -914,6 +914,13 @@ was verified at 19 confirmations. See the
 
 #### 7.4 — Deliver withdrawals (wGRC to GRC)
 
+- [x] Verify funded withdrawal recovery on offline Surfpool. At `48bed99`,
+  the owner recovered the escrow with quorum evidence of either a reserve
+  refund or a conflicting spend. Both cases used simulated Gridcoin evidence.
+  The [full regression suite](VALIDATION.md#74--withdrawals) passed.
+- [ ] Complete the [live withdrawal rehearsals](runbooks/gridcoin-htlc-pilot.md#withdrawal-rehearsals)
+  on Gridcoin Testnet and Solana Devnet.
+
 - [x] Verify permissionless settlement and a single burn after T1 on
   [offline Surfpool](VALIDATION.md#74--withdrawals).
 

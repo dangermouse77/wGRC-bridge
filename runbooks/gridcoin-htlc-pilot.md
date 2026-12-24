@@ -507,6 +507,25 @@ and both test results alongside the binaries.
 Keep the Phase 7.1 validation open until the pilot binary hashes, contract
 match, and live claim and refund results are recorded.
 
+## Withdrawal rehearsals
+
+The [offline Surfpool run](../VALIDATION.md#74--withdrawals) at `48bed99`
+passed with synthetic Gridcoin evidence. The following live cases remain
+open. Before funding, verify the withdrawal client, Devnet program and
+validator set, current unspent reserve outputs, fee budget and multisig
+signing RPCs on the assigned Testnet nodes.
+
+| Live case | Evidence to record |
+| --- | --- |
+| Successful claim | Finalized lock, matching approvals, funding outpoint, confirmed Gridcoin claim, Solana settlement signature and one supply decrease |
+| No funding authorization | Absence of a funding binding, owner refund at or after T1, closed vault and unchanged supply |
+| Funded without claim | Gridcoin refund to the reserve after T2, six active-chain confirmations, two matching recovery approvals and owner recovery at or after T1 with unchanged supply |
+
+If an authorized transaction has an unknown outcome, keep the escrow locked.
+Record the confirmed spend before choosing settlement or recovery. The pilot
+charges zero expiry fee. Keep private keys and unpublished preimages out of
+the record.
+
 ## Pilot validation record
 
 - [x] Three-operator unfunded redeem-script comparison. The operator reported

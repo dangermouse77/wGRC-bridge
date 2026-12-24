@@ -174,9 +174,10 @@ transaction, it reports that status. Otherwise it repeats inspection and native
 signature verification before submitting the saved bytes during the funding
 window. Transfer the completed artifact as carefully as a signed transaction.
 
-The automated tests use simulated RPC responses. Live deployment requires
-funded settlement and recovery, and verification against the pinned Gridcoin
-build of its legacy signing RPC and reserve redeem-script metadata.
+The funding tests use simulated Gridcoin RPC responses. The Solana settlement
+and recovery instructions [passed on Surfpool](../VALIDATION.md#74--withdrawals)
+at `48bed99`. Before live funding, verify the pinned Gridcoin build's legacy
+signing RPC and reserve redeem-script metadata.
 
 ## Withdrawal recovery authorization
 

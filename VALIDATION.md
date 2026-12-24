@@ -870,6 +870,12 @@ and [no-quorum test evidence](runbooks/gridcoin-htlc-pilot.md#no-quorum-refund-r
 
 #### 7.4 — Withdrawals
 
+On `solchaintest1`, commit `f240ec8` passed all ten focused Node tests.
+The funding tests used simulated Gridcoin RPC responses to exercise
+sequential signing, verification of saved transaction bytes before
+broadcast, and recovery by transaction ID. Live multisig RPC compatibility,
+funded settlement, and recovery remain open.
+
 On `solchaintest1`, commit `0ced1ce` passed all seven focused Node tests
 and the offline Surfpool suite. Two quorum-approved proposals raced for
 one withdrawal. Exactly one succeeded, and the stored digest and unsigned

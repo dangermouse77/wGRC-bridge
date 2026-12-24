@@ -870,6 +870,13 @@ and [no-quorum test evidence](runbooks/gridcoin-htlc-pilot.md#no-quorum-refund-r
 
 #### 7.4 — Withdrawals
 
+On `solchaintest1`, commit `46d7675` passed all seven focused Node tests
+and the offline Surfpool regression suite with zero failures. Simulated
+Gridcoin RPC tests covered exact change, zero change, and a two-input
+unsigned proposal that produced the same digest on reinspection. Surfpool
+covered finalized Solana escrow inspection and the unfunded refund.
+Live Gridcoin Testnet proposal verification remains open.
+
 On `solchaintest1`, commit `7a9edd6` passed all five focused Node tests
 and the offline Surfpool integration suite with time travel enabled.
 The validator read the finalized pending withdrawal, checked the amount

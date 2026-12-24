@@ -18,7 +18,7 @@ pub(super) fn verify(
 ) -> Result<()> {
     // Exact v1 layouts in docs/swap-approvals.md. Check length before slicing.
     require!(
-        matches!((payload.get(11).copied(), payload.len()), (Some(1), 412) | (Some(2), 444))
+        matches!((payload.get(11).copied(), payload.len()), (Some(1), 412) | (Some(2), 444) | (Some(3), 309))
             && &payload[..11] == b"wGRC-swap\x01\x00"
             && payload[12..44] == GRIDCOIN
             && payload[44..76] == DEVNET

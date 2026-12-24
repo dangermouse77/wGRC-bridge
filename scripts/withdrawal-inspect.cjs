@@ -11,7 +11,7 @@ const reserve = "2N7g6xVPeq9u9vSVotRyDmC4qgk4msq2Exm";
 const refundKey = "03affd5aa2208d830b72eb54f2bbbeeef7e87153ea05e035721f2722bb67bbac29";
 const sha = bytes => createHash("sha256").update(bytes).digest();
 
-async function readEscrow(connection, swap) {
+async function readEscrow(connection, swap, { recovery = false } = {}) {
   const { Program } = require("@anchor-lang/core");
   const { PublicKey } = require("@solana/web3.js");
   const { unpackAccount } = require("@solana/spl-token");
@@ -29,7 +29,8 @@ async function readEscrow(connection, swap) {
     assert.ok(value[i]?.owner.equals(program.programId), "Missing or foreign finalized " + name);
     return program.coder.accounts.decode(name, value[i].data);
   }
-  assert.equal(decode(0, "bridge").paused, false, "Bridge paused");
+  const config = decode(0, "bridge");
+  if (!recovery) assert.equal(config.paused, false, "Bridge paused");
   const set = decode(1, "validatorSet");
   const escrow = decode(2, "withdrawalEscrow");
   const t = escrow.terms;
@@ -51,7 +52,7 @@ async function readEscrow(connection, swap) {
   const binding = value[4]?.data.length ? decode(4, "withdrawalFunding") : null;
   if (binding) assert.ok(binding.swap.equals(swap), "Foreign funding record");
   return {
-    validators: set.validators.map(String),
+    binding, validators: set.validators.map(String),
     boundDigest: binding && Buffer.from(binding.digest).toString("hex"),
     slot: context.slot, claimKey: claim.toString("hex"), secretHash: Buffer.from(t.secretHash).toString("hex"),
     amountBaseUnits: String(amount), t1, t2, owner: escrow.owner.toBuffer(),
@@ -163,7 +164,7 @@ async function main() {
   console.log(JSON.stringify(report));
 }
 
-module.exports = { inspectTransaction, withdrawalPayload, readEscrow, inspectProposal, validateProposal, reserve };
+module.exports = { inspectTransaction, withdrawalPayload, readEscrow, inspectProposal, validateProposal, reserve, refundKey };
 if (require.main === module) main().catch(error => {
   console.error(error.message);
   process.exitCode = 1;

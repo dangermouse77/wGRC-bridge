@@ -428,7 +428,11 @@ test("mints wGRC once per deposit ID, locks and settles withdrawals, and refunds
     assert.ok(response.ok && !reply.error, JSON.stringify(reply.error));
   }
   const invalidSecrets = [];
-  for (const length of [31, 33]) {
+  const { recoveryPayload, submitRecovery } = require("../scripts/withdrawal-recover.cjs");
+  const recoveries = [];
+  const recover = (payload, approvals = votes(payload)) =>
+    submitRecovery(program, payload, tokenAccount, approvals, holder);
+  for (const length of [31, 33, 32]) {
     const bytes = Buffer.alloc(length, 7);
     const fixture = depositFixture({ ...terms, secretHash: hashSecret(bytes), vout: length });
     await fixture.send();
@@ -553,22 +557,44 @@ test("mints wGRC once per deposit ID, locks and settles withdrawals, and refunds
     const message = withdrawalPayload(termsState, accounts.swap.toBuffer(), "ab".repeat(32),
       { index: 1, commitment: Buffer.alloc(32, length) });
     await bind(message, votes(message));
-    await assert.rejects(settleSwap(accounts, bytes), /InvalidPreimage/);
+    if (length !== 32) await assert.rejects(settleSwap(accounts, bytes), /InvalidPreimage/);
+    const payload = recoveryPayload(message, length === 31 ? "11".repeat(32) : null, "22".repeat(32));
+    recoveries.push({ accounts, payload, bytes });
     assert.equal((await getAccount(connection, accounts.vault, "confirmed")).amount, 100n);
   }
+  await assert.rejects(recover(recoveries[0].payload), /WithdrawalWindow/);
   await advanceClock(fresh.t1.toNumber() + 60);
   await assert.rejects(refund(second), /FundingAuthorized/);
   assert.equal((await getAccount(connection, second.vault, "confirmed")).amount, 100n);
   console.log("Withdrawal funding binding and conflicting proposal rejection passed");
-  await assertSupplyAndBalance(supply, supply - 300n);
+  await assertSupplyAndBalance(supply, supply - 400n);
   const settlement = await settleSwap(second, withdrawalSecret.preimage);
   await connection.confirmTransaction(settlement, "finalized");
   const settledSwap = await program.account.withdrawalEscrow.fetch(second.swap, "finalized");
   assert.ok(settledSwap.outcome.settled);
   assert.equal(await connection.getAccountInfo(second.vault, "finalized"), null);
-  await assertSupplyAndBalance(supply - 100n, supply - 300n);
+  await assertSupplyAndBalance(supply - 100n, supply - 400n);
   await assert.rejects(settleSwap(second, withdrawalSecret.preimage, Keypair.generate()));
   await assert.rejects(refund(second));
-  await assertSupplyAndBalance(supply - 100n, supply - 300n);
+  await assertSupplyAndBalance(supply - 100n, supply - 400n);
   console.log("Permissionless HTLC withdrawal settlement and single burn passed");
+  await assert.rejects(recover(recoveryPayload(winner, null, "33".repeat(32))));
+  for (const { accounts, payload, bytes } of recoveries) {
+    const [one, two] = votes(payload);
+    const altered = Buffer.from(payload);
+    altered[212] ^= 1;
+    await assert.rejects(recover(payload, [one]), /InvalidQuorum/);
+    await assert.rejects(recover(payload, [one, one]), /InvalidQuorum/);
+    await assert.rejects(recover(payload, [votes(altered)[0], two]), /InvalidQuorum/);
+    await assert.rejects(recover(altered), /InvalidQuorum/);
+    const result = await recover(payload);
+    assert.equal((await connection.confirmTransaction(result, "finalized")).value.err, null);
+    assert.ok((await program.account.withdrawalEscrow.fetch(accounts.swap, "finalized")).outcome.refunded);
+    assert.equal(await connection.getAccountInfo(accounts.vault, "finalized"), null);
+    assert.ok(await connection.getAccountInfo(fundingPda(accounts.swap), "finalized"));
+    await assert.rejects(recover(payload));
+    if (bytes.length === 32) await assert.rejects(settleSwap(accounts, bytes));
+  }
+  await assertSupplyAndBalance(supply - 100n);
+  console.log("Funded withdrawal recovery by refund and conflicting spend passed");
 });

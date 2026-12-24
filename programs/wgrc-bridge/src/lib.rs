@@ -139,22 +139,40 @@ pub mod wgrc_bridge {
         Ok(())
     }
 
+    pub fn recover_htlc_withdrawal(
+        ctx: Context<RecoverHtlcWithdrawal>,
+        kind: u8,
+        funding_txid: [u8; 32],
+        spend_txid: [u8; 32],
+    ) -> Result<()> {
+        let a = ctx.accounts;
+        require!(Clock::get()?.unix_timestamp >= a.swap.terms.t1, BridgeError::WithdrawalWindow);
+        require!(spend_txid != [0; 32] && spend_txid != funding_txid
+            && matches!((kind, funding_txid == [0; 32]), (1, false) | (2, true)),
+            BridgeError::InvalidWithdrawalTerms);
+        let mut bytes = Vec::with_capacity(309);
+        bytes.extend_from_slice(b"wGRC-swap\x01\x00\x03");
+        bytes.extend_from_slice(&quorum::GRIDCOIN);
+        bytes.extend_from_slice(&quorum::DEVNET);
+        bytes.extend_from_slice(crate::ID.as_ref());
+        bytes.extend_from_slice(a.validator_set.bridge.as_ref());
+        bytes.extend_from_slice(a.mint.key().as_ref());
+        bytes.extend_from_slice(&a.swap.validator_version.to_le_bytes());
+        bytes.extend_from_slice(a.swap.key().as_ref());
+        bytes.extend_from_slice(&a.funding.digest);
+        bytes.push(kind);
+        bytes.extend_from_slice(&funding_txid);
+        bytes.extend_from_slice(&spend_txid);
+        quorum::verify(&a.validator_set, a.mint.key(), &a.instructions.to_account_info(), &bytes)?;
+        return_withdrawal(&mut a.swap, &a.vault, &a.owner_tokens, a.owner.to_account_info(),
+            a.token_program.key(), ctx.bumps.swap)
+    }
+
     pub fn refund_htlc_withdrawal(ctx: Context<RefundHtlcWithdrawal>) -> Result<()> {
         let a = ctx.accounts;
         require!(Clock::get()?.unix_timestamp >= a.swap.terms.t1, BridgeError::WithdrawalWindow);
-        let seeds: &[&[u8]] = &[b"swap", &a.swap.terms.secret_hash, &[ctx.bumps.swap]];
-        let signer = &[seeds];
-        let vault = a.vault.to_account_info();
-        let authority = a.swap.to_account_info();
-        // Return any unsolicited vault transfers too, so dust cannot block closure.
-        token::transfer(CpiContext::new(a.token_program.key(), Transfer {
-            from: vault.clone(), to: a.owner_tokens.to_account_info(), authority: authority.clone(),
-        }).with_signer(signer), a.vault.amount)?;
-        token::close_account(CpiContext::new(a.token_program.key(), token::CloseAccount {
-            account: vault, destination: a.owner.to_account_info(), authority,
-        }).with_signer(signer))?;
-        a.swap.outcome = WithdrawalOutcome::Refunded;
-        Ok(())
+        return_withdrawal(&mut a.swap, &a.vault, &a.owner_tokens, a.owner.to_account_info(),
+            a.token_program.key(), ctx.bumps.swap)
     }
 
     pub fn mint_htlc_deposit(ctx: Context<MintHtlcDeposit>, terms: DepositTerms) -> Result<()> {
@@ -583,6 +601,53 @@ pub struct SettleHtlcWithdrawal<'info> {
     #[account(mut, seeds = [b"swap_vault", swap.key().as_ref()], bump,
         token::mint = mint, token::authority = swap)]
     pub vault: Account<'info, TokenAccount>,
+    pub token_program: Program<'info, Token>,
+}
+
+fn return_withdrawal<'info>(
+    swap: &mut Account<'info, WithdrawalEscrow>,
+    vault: &Account<'info, TokenAccount>,
+    destination: &Account<'info, TokenAccount>,
+    owner: AccountInfo<'info>,
+    program: Pubkey,
+    bump: u8,
+) -> Result<()> {
+    require!(vault.amount >= swap.terms.amount, BridgeError::InvalidWithdrawalTerms);
+    let seeds: &[&[u8]] = &[b"swap", &swap.terms.secret_hash, &[bump]];
+    let signer = &[seeds];
+    token::transfer(CpiContext::new(program, Transfer {
+        from: vault.to_account_info(), to: destination.to_account_info(), authority: swap.to_account_info(),
+    }).with_signer(signer), vault.amount)?;
+    token::close_account(CpiContext::new(program, token::CloseAccount {
+        account: vault.to_account_info(), destination: owner, authority: swap.to_account_info(),
+    }).with_signer(signer))?;
+    swap.outcome = WithdrawalOutcome::Refunded;
+    Ok(())
+}
+
+#[derive(Accounts)]
+pub struct RecoverHtlcWithdrawal<'info> {
+    #[account(mut)]
+    pub owner: Signer<'info>,
+    #[account(seeds = [b"mint"], bump)]
+    pub mint: Account<'info, Mint>,
+    #[account(mut, token::mint = mint, token::authority = owner)]
+    pub owner_tokens: Account<'info, TokenAccount>,
+    #[account(mut, seeds = [b"swap", swap.terms.secret_hash.as_ref()], bump, has_one = owner,
+        constraint = swap.outcome == WithdrawalOutcome::Pending @ BridgeError::WithdrawalResolved)]
+    pub swap: Account<'info, WithdrawalEscrow>,
+    #[account(seeds = [b"withdrawal_funding", swap.key().as_ref()], bump, has_one = swap)]
+    pub funding: Account<'info, WithdrawalFunding>,
+    #[account(seeds = [b"bridge"], bump)]
+    pub bridge: Account<'info, Bridge>,
+    #[account(seeds = [b"validator_set", bridge.key().as_ref()], bump, has_one = bridge)]
+    pub validator_set: Account<'info, ValidatorSet>,
+    #[account(mut, seeds = [b"swap_vault", swap.key().as_ref()], bump,
+        token::mint = mint, token::authority = swap)]
+    pub vault: Account<'info, TokenAccount>,
+    /// CHECK: Native instruction sysvar for validator signatures.
+    #[account(address = solana_instructions_sysvar::ID)]
+    pub instructions: UncheckedAccount<'info>,
     pub token_program: Program<'info, Token>,
 }
 

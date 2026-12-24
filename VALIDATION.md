@@ -870,6 +870,13 @@ and [no-quorum test evidence](runbooks/gridcoin-htlc-pilot.md#no-quorum-refund-r
 
 #### 7.4 — Withdrawals
 
+Run `node --test tests/withdrawal-*.cjs` for simulated Gridcoin evidence.
+After rebuilding and deploying on fresh offline Surfpool with time travel,
+expect `Funded withdrawal recovery by refund and conflicting spend passed`.
+The suite uses synthetic validator evidence for both paths, checks early,
+duplicate and mismatched approvals, and exercises both resolution orders
+after T1. Live Gridcoin refund parsing and cross-chain recovery remain unverified.
+
 On `solchaintest1`, the offline Surfpool suite passed in 228 seconds
 with time travel enabled. An unrelated signer settled an authorized
 withdrawal after T1. Supply fell by 100 base units and the vault closed.

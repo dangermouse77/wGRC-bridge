@@ -178,6 +178,36 @@ The automated tests use simulated RPC responses. Live deployment requires
 funded settlement and recovery, and verification against the pinned Gridcoin
 build of its legacy signing RPC and reserve redeem-script metadata.
 
+## Withdrawal recovery authorization
+
+Action 3 uses the first 180 bytes of the v1 prefix through validator version,
+then the swap PDA (32 bytes), immutable funding digest (32), evidence kind
+(1), funding txid (32) and confirmed spend txid (32), totaling 309 bytes.
+Txids use RPC display order. Kind 1 identifies a confirmed refund of the
+bound HTLC to the reserve. Kind 2 identifies a confirmed conflicting spend
+of a bound input and uses zeroes for the funding txid. Two distinct
+validators sign SHA-256 of these bytes after independently verifying six
+active-chain confirmations. The refund instruction requires T1 and pays
+the original owner under the zero-fee pilot policy.
+
+The Devnet/Testnet client accepts the original unsigned proposal file.
+Use the same RPC and validator configuration as funding. Set a local
+`WGRC_MAX_REFUND_FEE_BASE_UNITS` for refunds. Each validator runs inspect
+and attest independently. The owner uses their own Anchor wallet to recover.
+
+```bash
+node scripts/withdrawal-recover.cjs inspect "$proposal" "$funding_txid" "$spend_txid"
+node scripts/withdrawal-recover.cjs attest "$proposal" "$funding_txid" "$spend_txid" "recovery-$(hostname -s).json"
+node scripts/withdrawal-recover.cjs recover "$proposal" "$funding_txid" "$spend_txid" "$owner_tokens" "$vote1" "$vote2"
+```
+
+For kind 2 substitute literal `conflict` for the funding txid. The client
+only accepts reserve-only outputs for a conflict. For kind 1 the single
+input must spend the authorized HTLC via its refund branch and pay the
+reserve. These commands never create a Gridcoin spend. Solana verifies
+the quorum, while validators check the Gridcoin evidence. Test against
+the pinned wallet before live use.
+
 ## Quorum verification
 
 The read-only `verify_swap_approvals` instruction checks a v1 payload

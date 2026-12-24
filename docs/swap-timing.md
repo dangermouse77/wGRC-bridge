@@ -61,8 +61,8 @@ At or after T1, allow the Solana refund only when one of these conditions holds:
 - A proposal was authorized and quorum attests to a confirmed Gridcoin
   refund to the reserve, or a confirmed conflicting spend that makes the
   sole authorized funding transaction impossible. Bind the attestation to
-  the escrow, proposal digest, and relevant Gridcoin transaction. Specify
-  this attestation's encoding before implementing withdrawal refunds.
+  the escrow, proposal digest, and relevant Gridcoin transaction using
+  [action 3](swap-approvals.md#withdrawal-recovery-authorization).
 
 If a funding transaction may exist and neither condition holds, keep the
 Solana funds escrowed while operators resolve the Gridcoin outcome. Absence

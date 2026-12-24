@@ -150,7 +150,7 @@ async function validateProposal({ swap, rpc, maxFee, read, blockTime }, getUnsig
   const report = { swap: String(swap), slot: latest.slot, tip, amountBaseUnits: state.amountBaseUnits,
     feeBaseUnits: funding.fee, htlc: contract.address, vout: funding.index, digest: sha(message).toString("hex") };
   assert.ok(!latest.boundDigest || latest.boundDigest === report.digest, "Conflicting funding authorization");
-  return { report, message, validators: latest.validators, bound: Boolean(latest.boundDigest),
+  return { report, message, validators: latest.validators, bound: Boolean(latest.boundDigest), rpc, reserveScript: script,
     inputs: funding.inputs, proposal: { swap: String(swap), unsignedHex } };
 }
 

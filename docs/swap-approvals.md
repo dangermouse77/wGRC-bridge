@@ -151,6 +151,33 @@ an uncertain response. A matching finalized record satisfies the retry.
 A conflicting digest fails inspection. Reserve signers must require the
 matching finalized authorization before signing.
 
+## Reserve signing and funding
+
+The coordinator passes the same proposal to two independent reserve wallets
+after the authorization finalizes. Each signer repeats proposal inspection,
+checks the exact unsigned bytes against the finalized digest, and uses its
+own Gridcoin RPC. The reserve redeem script must be registered in each wallet.
+
+```bash
+# First signer
+node scripts/withdrawal-fund.cjs sign proposal.json partial.json
+# Second signer, after copying proposal.json and partial.json
+node scripts/withdrawal-fund.cjs sign proposal.json complete.json partial.json
+# Coordinator, after funded settlement and recovery are available
+node scripts/withdrawal-fund.cjs broadcast proposal.json complete.json
+```
+
+Use the Devnet provider and the local fee ceiling from withdrawal inspection.
+The coordinator must retain the completed artifact for recovery. On retry,
+broadcast checks the saved txid with the node first. If the node knows the
+transaction, it reports that status. Otherwise it repeats inspection and native
+signature verification before submitting the saved bytes during the funding
+window. Transfer the completed artifact as carefully as a signed transaction.
+
+The automated tests use simulated RPC responses. Live deployment requires
+funded settlement and recovery, and verification against the pinned Gridcoin
+build of its legacy signing RPC and reserve redeem-script metadata.
+
 ## Quorum verification
 
 The read-only `verify_swap_approvals` instruction checks a v1 payload

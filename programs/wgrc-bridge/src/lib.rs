@@ -37,6 +37,55 @@ pub mod wgrc_bridge {
         Ok(())
     }
 
+    pub fn lock_htlc_withdrawal(
+        ctx: Context<LockHtlcWithdrawal>,
+        terms: WithdrawalTerms,
+    ) -> Result<()> {
+        let a = ctx.accounts;
+        let now = Clock::get()?.unix_timestamp;
+        require!(
+            terms.amount > 0 && terms.secret_hash != [0; 32]
+                && matches!(terms.claim_key[0], 2 | 3)
+                && terms.claim_key[1..] != [0; 32]
+                && terms.claim_key != hex_literal::hex!("03affd5aa2208d830b72eb54f2bbbeeef7e87153ea05e035721f2722bb67bbac29")
+                && terms.t2.saturating_sub(now) >= 28_800
+                && terms.t1.saturating_sub(terms.t2) >= 21_600
+                && terms.t1 <= i32::MAX as i64,
+            BridgeError::InvalidWithdrawalTerms
+        );
+        token::transfer(CpiContext::new(a.token_program.key(), Transfer {
+            from: a.owner_tokens.to_account_info(),
+            to: a.vault.to_account_info(),
+            authority: a.owner.to_account_info(),
+        }), terms.amount)?;
+        a.swap.set_inner(WithdrawalEscrow {
+            terms,
+            owner: a.owner.key(),
+            validator_version: a.validator_set.version,
+            created_at: now,
+            outcome: WithdrawalOutcome::Pending,
+        });
+        Ok(())
+    }
+
+    pub fn refund_htlc_withdrawal(ctx: Context<RefundHtlcWithdrawal>) -> Result<()> {
+        let a = ctx.accounts;
+        require!(Clock::get()?.unix_timestamp >= a.swap.terms.t1, BridgeError::WithdrawalWindow);
+        let seeds: &[&[u8]] = &[b"swap", &a.swap.terms.secret_hash, &[ctx.bumps.swap]];
+        let signer = &[seeds];
+        let vault = a.vault.to_account_info();
+        let authority = a.swap.to_account_info();
+        // Return any unsolicited vault transfers too, so dust cannot block closure.
+        token::transfer(CpiContext::new(a.token_program.key(), Transfer {
+            from: vault.clone(), to: a.owner_tokens.to_account_info(), authority: authority.clone(),
+        }).with_signer(signer), a.vault.amount)?;
+        token::close_account(CpiContext::new(a.token_program.key(), token::CloseAccount {
+            account: vault, destination: a.owner.to_account_info(), authority,
+        }).with_signer(signer))?;
+        a.swap.outcome = WithdrawalOutcome::Refunded;
+        Ok(())
+    }
+
     pub fn mint_htlc_deposit(ctx: Context<MintHtlcDeposit>, terms: DepositTerms) -> Result<()> {
         let a = ctx.accounts;
         let payload = terms.payload(&a.validator_set, a.mint.key())?;
@@ -364,6 +413,71 @@ pub struct Initialize<'info> {
     pub mint: Account<'info, Mint>,
     pub token_program: Program<'info, Token>,
     pub system_program: Program<'info, System>,
+}
+
+#[derive(AnchorSerialize, AnchorDeserialize, Clone, InitSpace)]
+pub struct WithdrawalTerms {
+    pub secret_hash: [u8; 32],
+    pub amount: u64,
+    pub claim_key: [u8; 33],
+    pub t1: i64,
+    pub t2: i64,
+}
+
+#[derive(AnchorSerialize, AnchorDeserialize, Clone, InitSpace, PartialEq, Eq)]
+pub enum WithdrawalOutcome {
+    Pending,
+    Refunded,
+}
+
+#[account]
+#[derive(InitSpace)]
+pub struct WithdrawalEscrow {
+    pub terms: WithdrawalTerms,
+    pub owner: Pubkey,
+    pub validator_version: u64,
+    pub created_at: i64,
+    pub outcome: WithdrawalOutcome,
+}
+
+#[derive(Accounts)]
+#[instruction(terms: WithdrawalTerms)]
+pub struct LockHtlcWithdrawal<'info> {
+    #[account(mut)]
+    pub owner: Signer<'info>,
+    #[account(seeds = [b"bridge"], bump, constraint = !bridge.paused @ BridgeError::Paused)]
+    pub bridge: Account<'info, Bridge>,
+    #[account(seeds = [b"validator_set", bridge.key().as_ref()], bump, has_one = bridge)]
+    pub validator_set: Account<'info, ValidatorSet>,
+    #[account(seeds = [b"mint"], bump)]
+    pub mint: Account<'info, Mint>,
+    #[account(mut, token::mint = mint, token::authority = owner)]
+    pub owner_tokens: Account<'info, TokenAccount>,
+    #[account(init, payer = owner, space = 8 + WithdrawalEscrow::INIT_SPACE,
+        seeds = [b"swap", terms.secret_hash.as_ref()], bump)]
+    pub swap: Box<Account<'info, WithdrawalEscrow>>,
+    #[account(init, payer = owner, seeds = [b"swap_vault", swap.key().as_ref()], bump,
+        token::mint = mint, token::authority = swap)]
+    pub vault: Box<Account<'info, TokenAccount>>,
+    pub token_program: Program<'info, Token>,
+    pub system_program: Program<'info, System>,
+}
+
+#[derive(Accounts)]
+pub struct RefundHtlcWithdrawal<'info> {
+    #[account(mut)]
+    pub owner: Signer<'info>,
+    #[account(seeds = [b"mint"], bump)]
+    pub mint: Account<'info, Mint>,
+    #[account(mut, token::mint = mint, token::authority = owner)]
+    pub owner_tokens: Account<'info, TokenAccount>,
+    #[account(mut, seeds = [b"swap", swap.terms.secret_hash.as_ref()], bump, has_one = owner,
+        constraint = swap.outcome == WithdrawalOutcome::Pending @ BridgeError::WithdrawalResolved)]
+    pub swap: Account<'info, WithdrawalEscrow>,
+    #[account(mut, seeds = [b"swap_vault", swap.key().as_ref()], bump,
+        token::mint = mint, token::authority = swap)]
+    pub vault: Account<'info, TokenAccount>,
+    pub token_program: Program<'info, Token>,
 }
 
 // Fixed-width Borsh fields in v1 approval wire order.
@@ -813,4 +927,8 @@ pub enum BridgeError {
     InvalidPreimage,
     #[msg("Expected a wGRC token account owned by the recorded recipient.")]
     InvalidDepositRecipient,
+    #[msg("Invalid HTLC withdrawal terms or insufficient time remaining.")]
+    InvalidWithdrawalTerms,
+    #[msg("The withdrawal refund deadline has not been reached.")]
+    WithdrawalWindow,
 }

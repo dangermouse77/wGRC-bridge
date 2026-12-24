@@ -98,7 +98,7 @@ async function inspectTransaction(rpc, hex, amount, contract, reserveScript, max
   template.writeUInt32LE(tx.time, 4);
   assert.ok(template.equals(raw), "Expected canonical unsigned Gridcoin transaction");
   assert.deepEqual((await rpc("getrawmempool")).sort(), mempool, "Mempool changed. Retry inspection.");
-  return { index, fee: String(total), commitment: sha(raw) };
+  return { index, fee: String(total), commitment: sha(raw), inputs };
 }
 
 function withdrawalPayload(state, swap, scriptHash, funding) {
@@ -110,37 +110,53 @@ function withdrawalPayload(state, swap, scriptHash, funding) {
     Buffer.from(refundKey, "hex"), Buffer.from(scriptHash, "hex"), index, funding.commitment]);
 }
 
+async function inspectProposal(swapAddress, getUnsignedHex) {
+  assert.match(process.env.WGRC_MAX_FUNDING_FEE_BASE_UNITS ?? "", /^[1-9]\d{0,19}$/,
+    "Set a local WGRC_MAX_FUNDING_FEE_BASE_UNITS");
+  const { PublicKey } = require("@solana/web3.js");
+  assert.equal(typeof swapAddress, "string");
+  const swap = new PublicKey(swapAddress);
+  const connection = await devnetConnection();
+  Object.assign(process.env, bridgeRpc());
+  const { rpc } = await testnetRpc();
+  const maxFee = BigInt(process.env.WGRC_MAX_FUNDING_FEE_BASE_UNITS);
+  return validateProposal({ swap, rpc, maxFee, read: () => readEscrow(connection, swap),
+    blockTime: slot => connection.getBlockTime(slot) }, getUnsignedHex);
+}
+
+async function validateProposal({ swap, rpc, maxFee, read, blockTime }, getUnsignedHex) {
+  const state = await read();
+  const tip = await rpc("getbestblockhash");
+  const block = await rpc("getblock", tip, true);
+  const tipTime = typeof block.time === "string" ? Date.parse(block.time) / 1000 : block.time;
+  checkTimes(state, tipTime, await blockTime(state.slot));
+  const contract = await reconstructHtlc(rpc, { ...state, refundKey, t1: state.t2 });
+  const { script } = await resolveGridcoinAddress(rpc, reserve);
+  const amount = BigInt(state.amountBaseUnits);
+  const unsignedHex = await getUnsignedHex({ rpc, amount, contract, reserveScript: script, maxFee });
+  const funding = await inspectTransaction(rpc, unsignedHex, amount, contract, script, maxFee);
+  const latest = await read();
+  assert.ok(latest.slot >= state.slot);
+  const message = withdrawalPayload(latest, swap.toBuffer(), contract.scriptHash, funding);
+  assert.ok(message.equals(withdrawalPayload(state, swap.toBuffer(), contract.scriptHash, funding)));
+  const solTime = await blockTime(latest.slot);
+  assert.equal(await rpc("getbestblockhash"), tip, "Gridcoin tip changed. Retry inspection.");
+  checkTimes(latest, tipTime, solTime);
+  const report = { swap: String(swap), slot: latest.slot, tip, amountBaseUnits: state.amountBaseUnits,
+    feeBaseUnits: funding.fee, htlc: contract.address, vout: funding.index, digest: sha(message).toString("hex") };
+  return { report, inputs: funding.inputs, proposal: { swap: String(swap), unsignedHex } };
+}
+
 async function main() {
   const [file, extra] = process.argv.slice(2);
   assert.ok(file && !extra, "Usage: node scripts/withdrawal-inspect.cjs PROPOSAL.json");
   const proposal = JSON.parse(fs.readFileSync(file, "utf8"));
   assert.deepEqual(Object.keys(proposal).sort(), ["swap", "unsignedHex"]);
-  assert.match(process.env.WGRC_MAX_FUNDING_FEE_BASE_UNITS ?? "", /^[1-9]\d{0,19}$/,
-    "Set a local WGRC_MAX_FUNDING_FEE_BASE_UNITS");
-  const { PublicKey } = require("@solana/web3.js");
-  const swap = new PublicKey(proposal.swap);
-  const connection = await devnetConnection();
-  const state = await readEscrow(connection, swap);
-  Object.assign(process.env, bridgeRpc());
-  const { rpc } = await testnetRpc();
-  const tip = await rpc("getbestblockhash");
-  const block = await rpc("getblock", tip, true);
-  const contract = await reconstructHtlc(rpc, { ...state, refundKey, t1: state.t2 });
-  const { script } = await resolveGridcoinAddress(rpc, reserve);
-  const funding = await inspectTransaction(rpc, proposal.unsignedHex, BigInt(state.amountBaseUnits),
-    contract, script, BigInt(process.env.WGRC_MAX_FUNDING_FEE_BASE_UNITS));
-  const latest = await readEscrow(connection, swap);
-  assert.ok(latest.slot >= state.slot);
-  const message = withdrawalPayload(latest, swap.toBuffer(), contract.scriptHash, funding);
-  assert.ok(message.equals(withdrawalPayload(state, swap.toBuffer(), contract.scriptHash, funding)));
-  const solTime = await connection.getBlockTime(latest.slot);
-  assert.equal(await rpc("getbestblockhash"), tip, "Gridcoin tip changed. Retry inspection.");
-  checkTimes(latest, block.time, solTime);
-  console.log(JSON.stringify({ swap: String(swap), slot: latest.slot, tip, amountBaseUnits: state.amountBaseUnits,
-    feeBaseUnits: funding.fee, htlc: contract.address, vout: funding.index, digest: sha(message).toString("hex") }));
+  const { report } = await inspectProposal(proposal.swap, () => proposal.unsignedHex);
+  console.log(JSON.stringify(report));
 }
 
-module.exports = { inspectTransaction, withdrawalPayload, readEscrow };
+module.exports = { inspectTransaction, withdrawalPayload, readEscrow, inspectProposal, validateProposal, reserve };
 if (require.main === module) main().catch(error => {
   console.error(error.message);
   process.exitCode = 1;

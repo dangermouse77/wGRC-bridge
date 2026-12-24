@@ -78,6 +78,37 @@ attesting or signing any reserve input. Reconstruct the redeem script using T2.
 Reserve input signatures use native Gridcoin transaction signing. They are
 separate from validator attestations.
 
+## Unsigned withdrawal proposals
+
+Run the offline builder and validator checks from the repository root.
+
+```bash
+node --test tests/withdrawal-propose.cjs tests/withdrawal-inspect.cjs
+```
+
+For a finalized Devnet withdrawal, the coordinator supplies explicit
+Gridcoin Testnet reserve outpoints in transaction order and an exact fee
+in base units. Set the fee ceiling independently on each validator. Example
+with a 0.001 GRC fee and one reserve input:
+
+```bash
+export ANCHOR_PROVIDER_URL=https://api.devnet.solana.com
+export WGRC_MAX_FUNDING_FEE_BASE_UNITS=100000
+node scripts/withdrawal-propose.cjs "$SWAP" proposal.json 100000 "$TXID:$VOUT"
+node scripts/withdrawal-inspect.cjs proposal.json
+```
+
+Append additional `TXID:VOUT` arguments as needed. Inputs must cover the
+entire escrow amount plus the fee. Positive change returns to the pinned
+multisig reserve. Exact coverage produces one HTLC output. The builder
+checks the decoded transaction and saves only `swap` and `unsignedHex`
+in a new file. Reuse that file across validators and retries because a
+new Gridcoin transaction timestamp changes the approval digest.
+
+The builder creates no signatures, locks no inputs and submits no
+transactions. A proposal still needs unique on-chain authorization and
+settlement support before the reserve can safely fund it.
+
 ## Withdrawal inspection
 
 Each validator uses its own bridge RPC configuration and a locally chosen

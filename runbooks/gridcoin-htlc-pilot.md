@@ -358,7 +358,29 @@ The decoded refund spent the original deposit outpoint and paid 0.99900000
 GRC at output 0 to `mg82pXccd1zcM9ZRu2GC7Rsmvey1wTsayG`. The operator
 observed one confirmation in block
 `b79070e67ea2aec7c16621989632d6fc45009e3ced83a6e514ca47a5e78d87f8`.
-The six-confirmation check remains pending.
+The operator later observed 930 confirmations on `gridtestbridge1` in the
+same block, passing the six-confirmation threshold.
+
+### No-reveal expiry and refund rehearsal
+
+The operator verified that the Devnet escrow held 100000000 base units
+(1 wGRC) in its pending vault. With the preimage kept private, the operator
+expired the escrow on `solchaintest2` after T2 (`1798067915`).
+The finalized outcome was `expired`, the vault closed, and the observed
+mint supply decreased by 100000000 base units.
+
+After T1 (`1798089515`), `gridtestbridge1` used the saved redeem script
+and the depositor's refund key to refund the original Testnet HTLC. The
+operator verified the input and destination at seven confirmations,
+passing the six-confirmation threshold.
+
+| Evidence | Value |
+| --- | --- |
+| Gridcoin funding outpoint | `e8e1f755dfbf6f78ada70eeab3c9470b032b1cca3a9fc6946b4494b7081f0e76:1` |
+| Devnet expiry transaction | `iHPDkH1kX9eBiq8zqAVgHzbcu7emuFtchxix7LUxNz56z4AoW5Mfchp3P5e5v9GnSWXz7kJ8wLtEbTbi3eQjuog` |
+| Gridcoin refund transaction | `079ced8ffd512268bb3bd452d36182733f5c486b2b38a44da563cbea22d9ea8b` |
+| Gridcoin refund block | `a2c3e40f2fd4de2a3b7d176b62ee8435fb2f4dc2e49fc2e847b02f2b638cacc4` |
+| Refund output | `0.99900000 GRC` at output 0 to `mfmCY1be38HJktPcXjdX1Ad93AGEeaDn1c` |
 
 ## Relayer connectivity
 

@@ -855,8 +855,18 @@ All cases below are pending.
 The valid deposit path passed for Deposit 001. Two matching approvals led
 to a Devnet escrow mint and finalized release of 1 wGRC. The Gridcoin
 claim credited 0.999 GRC to the configured reserve at output 0, verified
-at 19 confirmations. The full negative-case and recovery exercises remain
-open. See the [pilot evidence](runbooks/gridcoin-htlc-pilot.md#deposit-001-live-pilot-status).
+at 19 confirmations. See the
+[deposit evidence](runbooks/gridcoin-htlc-pilot.md#deposit-001-live-pilot-status).
+
+The live no-reveal recovery path passed. The finalized Devnet escrow expired
+after T2 and its vault closed, with an observed supply decrease of 1 wGRC.
+The Gridcoin refund spent the original HTLC after T1 and paid 0.999 GRC to
+the refund destination at seven confirmations. The separate no-quorum
+refund paid 0.999 GRC and was later observed at 930 confirmations. Both
+live refunds passed the six-confirmation check. The combined validation
+row still includes the live cancellation and offline-client checks.
+See the [no-reveal test evidence](runbooks/gridcoin-htlc-pilot.md#no-reveal-expiry-and-refund-rehearsal)
+and [no-quorum test evidence](runbooks/gridcoin-htlc-pilot.md#no-quorum-refund-rehearsal).
 
 #### 7.4 — Withdrawals
 

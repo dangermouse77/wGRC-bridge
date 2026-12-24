@@ -897,16 +897,20 @@ was verified at 19 confirmations. See the
   wGRC to the recorded recipient and publishes the secret on Solana. Any
   validator can use it to claim the GRC directly into the reserve. Track the
   claim through confirmation and verify the actual reserve output.
-- [ ] Demonstrate both recovery paths. Without quorum the user refunds GRC
+- [x] Demonstrate both recovery paths. Without quorum the user refunds GRC
   after `T1`. With a funded escrow and no reveal, anyone can trigger the burn
-  after `T2` and the user refunds GRC after `T1`. Test refund from the saved
-  redeem script with the original client offline.
+  after `T2` and the user refunds GRC after `T1`.
   - The no-quorum rehearsal produced one approval and found no Devnet escrow.
     Gridcoin rejected the early refund, then mined the refund of 0.999 GRC
-    from the original HTLC outpoint. One confirmation was observed.
-    The six-confirmation check and the separate no-reveal expiry exercise
-    remain open. See the
+    from the original HTLC outpoint. The refund was later observed at
+    930 confirmations. See the
     [no-quorum refund evidence](runbooks/gridcoin-htlc-pilot.md#no-quorum-refund-rehearsal).
+  - The no-reveal rehearsal passed. After T2, the Devnet escrow expired,
+    its vault closed, and the observed supply decreased by 1 wGRC. After T1,
+    the Testnet refund paid 0.999 GRC to the depositor's refund destination
+    and was verified at seven confirmations. See the
+    [no-reveal expiry and refund evidence](runbooks/gridcoin-htlc-pilot.md#no-reveal-expiry-and-refund-rehearsal).
+- [ ] Verify refund from the saved redeem script with the original client offline.
 
 #### 7.4 — Deliver withdrawals (wGRC to GRC)
 

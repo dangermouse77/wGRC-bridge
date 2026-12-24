@@ -870,6 +870,13 @@ and [no-quorum test evidence](runbooks/gridcoin-htlc-pilot.md#no-quorum-refund-r
 
 #### 7.4 — Withdrawals
 
+On `solchaintest1`, commit `7a9edd6` passed all five focused Node tests
+and the offline Surfpool integration suite with time travel enabled.
+The validator read the finalized pending withdrawal, checked the amount
+and hash, and rejected the escrow after the refund finalized. The reserve
+transaction tests used simulated Gridcoin RPC responses. Live Testnet
+proposal verification remains open.
+
 On `solchaintest1`, commit `a9ab2a9` built and deployed to offline
 Surfpool. With `WGRC_SURFPOOL_TIME_TRAVEL=1`, the integration suite
 reported `HTLC withdrawal lock and unfunded refund passed` and zero

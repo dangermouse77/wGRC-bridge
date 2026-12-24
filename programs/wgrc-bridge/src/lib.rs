@@ -116,6 +116,29 @@ pub mod wgrc_bridge {
         Ok(())
     }
 
+    // A claim may confirm after T1. The pending record arbitrates resolution.
+    pub fn settle_htlc_withdrawal(ctx: Context<SettleHtlcWithdrawal>, preimage: Vec<u8>) -> Result<()> {
+        let a = ctx.accounts;
+        let secret: [u8; 32] = preimage.try_into().map_err(|_| error!(BridgeError::InvalidPreimage))?;
+        require!(solana_sha256_hasher::hash(&secret).to_bytes() == a.swap.terms.secret_hash,
+            BridgeError::InvalidPreimage);
+        require!(a.vault.amount >= a.swap.terms.amount, BridgeError::InvalidWithdrawalTerms);
+        let seeds: &[&[u8]] = &[b"swap", &a.swap.terms.secret_hash, &[ctx.bumps.swap]];
+        let signer = &[seeds];
+        let vault = a.vault.to_account_info();
+        let authority = a.swap.to_account_info();
+        let program = a.token_program.key();
+        // Include unsolicited token transfers so dust cannot prevent vault closure.
+        token::burn(CpiContext::new(program, Burn {
+            mint: a.mint.to_account_info(), from: vault.clone(), authority: authority.clone(),
+        }).with_signer(signer), a.vault.amount)?;
+        token::close_account(CpiContext::new(program, token::CloseAccount {
+            account: vault, destination: a.owner.to_account_info(), authority,
+        }).with_signer(signer))?;
+        a.swap.outcome = WithdrawalOutcome::Settled;
+        Ok(())
+    }
+
     pub fn refund_htlc_withdrawal(ctx: Context<RefundHtlcWithdrawal>) -> Result<()> {
         let a = ctx.accounts;
         require!(Clock::get()?.unix_timestamp >= a.swap.terms.t1, BridgeError::WithdrawalWindow);
@@ -476,6 +499,7 @@ pub struct WithdrawalTerms {
 pub enum WithdrawalOutcome {
     Pending,
     Refunded,
+    Settled,
 }
 
 #[account]
@@ -541,6 +565,25 @@ pub struct BindWithdrawalFunding<'info> {
     #[account(address = solana_instructions_sysvar::ID)]
     pub instructions: UncheckedAccount<'info>,
     pub system_program: Program<'info, System>,
+}
+
+#[derive(Accounts)]
+pub struct SettleHtlcWithdrawal<'info> {
+    pub caller: Signer<'info>,
+    /// CHECK: The swap's has_one constraint returns vault rent to the original owner.
+    #[account(mut)]
+    pub owner: UncheckedAccount<'info>,
+    #[account(mut, seeds = [b"mint"], bump)]
+    pub mint: Account<'info, Mint>,
+    #[account(mut, seeds = [b"swap", swap.terms.secret_hash.as_ref()], bump, has_one = owner,
+        constraint = swap.outcome == WithdrawalOutcome::Pending @ BridgeError::WithdrawalResolved)]
+    pub swap: Account<'info, WithdrawalEscrow>,
+    #[account(seeds = [b"withdrawal_funding", swap.key().as_ref()], bump, has_one = swap)]
+    pub funding: Account<'info, WithdrawalFunding>,
+    #[account(mut, seeds = [b"swap_vault", swap.key().as_ref()], bump,
+        token::mint = mint, token::authority = swap)]
+    pub vault: Account<'info, TokenAccount>,
+    pub token_program: Program<'info, Token>,
 }
 
 #[derive(Accounts)]

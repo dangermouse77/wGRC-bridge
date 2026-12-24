@@ -924,8 +924,13 @@ refund after T1, vault closure, and hash reuse protection. See the
 [withdrawal validation results](VALIDATION.md#74--withdrawals).
 Run the local integration suite with `WGRC_SURFPOOL_TIME_TRAVEL=1` on a
 fresh offline Surfpool ledger. Keep withdrawals on Surfpool until reserve
-signing, settlement and funded recovery are available. Authorization blocks
-the unfunded refund, so an authorized escrow currently stays locked.
+signing and settlement have been verified and funded recovery is available.
+Once authorized, a pending withdrawal accepts a matching 32-byte preimage
+even after T1. The program burns the vault balance, returns vault rent to
+the original owner and permanently records settlement. The Devnet relay
+`node scripts/withdrawal-settle.cjs SWAP` reads the published Gridcoin
+claim preimage as 64 hex characters on stdin. The relay checks the hash.
+The operator must verify the Gridcoin claim separately.
 
 - [ ] The user escrows wGRC on Solana under a fresh hash, naming their Gridcoin
   claim public key and Solana refund deadline `T1`. See the

@@ -507,9 +507,14 @@ test("mints wGRC once per deposit ID, locks and settles withdrawals, and refunds
     t1: withdrawalTerms.t1.addn(86400) }), /already in use/i);
   console.log("HTLC withdrawal lock and unfunded refund passed");
 
-  const fresh = { ...withdrawalTerms, secretHash: [...(await createHtlcSecret()).hash],
+  const withdrawalSecret = await createHtlcSecret();
+  const fresh = { ...withdrawalTerms, secretHash: [...withdrawalSecret.hash],
     t2: withdrawalTerms.t2.addn(86400), t1: withdrawalTerms.t1.addn(86400) };
   const second = withdrawalAccounts(fresh);
+  const relay = Keypair.generate();
+  const { submitSettlement } = require("../scripts/withdrawal-settle.cjs");
+  const settleSwap = (accounts, bytes, signer = relay) =>
+    submitSettlement(program, accounts.swap, holder.publicKey, Buffer.from(bytes), signer);
   const signature = await lock(fresh);
   assert.equal((await connection.confirmTransaction(signature, "finalized")).value.err, null);
   const state = await readEscrow(connection, second.swap);
@@ -523,6 +528,7 @@ test("mints wGRC once per deposit ID, locks and settles withdrawals, and refunds
   const competing = messageFor(2);
   const bind = (message, signatures) => bindFunding(program, message, signatures);
   const votes = message => attesters.slice(0, 2).map(key => approve(key, message));
+  await assert.rejects(settleSwap(second, withdrawalSecret.preimage), /AccountNotInitialized/);
   await assert.rejects(bind(candidate, votes(candidate).slice(0, 1)), /InvalidQuorum/);
   await assert.rejects(bind(candidate, votes(competing)), /InvalidQuorum/);
   assert.equal(await connection.getAccountInfo(fundingPda(second.swap), "confirmed"), null);
@@ -535,8 +541,34 @@ test("mints wGRC once per deposit ID, locks and settles withdrawals, and refunds
   assert.deepEqual(recorded.digest, hashSecret(winner));
   assert.deepEqual(recorded.commitment, [...winner.subarray(412)]);
   await assert.rejects(bind(loser, votes(loser)), /already in use/i);
+  await assert.rejects(settleSwap(second, Buffer.alloc(32)), /InvalidPreimage/);
+  for (const length of [31, 33]) {
+    const bytes = Buffer.alloc(length, 9);
+    const invalid = { ...fresh, secretHash: hashSecret(bytes) };
+    const accounts = withdrawalAccounts(invalid);
+    const lockedSignature = await lock(invalid);
+    await connection.confirmTransaction(lockedSignature, "finalized");
+    const termsState = await readEscrow(connection, accounts.swap);
+    termsState.deployment.genesis = state.deployment.genesis;
+    const message = withdrawalPayload(termsState, accounts.swap.toBuffer(), "ab".repeat(32),
+      { index: 1, commitment: Buffer.alloc(32, length) });
+    await bind(message, votes(message));
+    await assert.rejects(settleSwap(accounts, bytes), /InvalidPreimage/);
+    assert.equal((await getAccount(connection, accounts.vault, "confirmed")).amount, 100n);
+  }
   await advanceClock(fresh.t1.toNumber() + 60);
   await assert.rejects(refund(second), /FundingAuthorized/);
   assert.equal((await getAccount(connection, second.vault, "confirmed")).amount, 100n);
   console.log("Withdrawal funding binding and conflicting proposal rejection passed");
+  await assertSupplyAndBalance(supply, supply - 300n);
+  const settlement = await settleSwap(second, withdrawalSecret.preimage);
+  await connection.confirmTransaction(settlement, "finalized");
+  const settledSwap = await program.account.withdrawalEscrow.fetch(second.swap, "finalized");
+  assert.ok(settledSwap.outcome.settled);
+  assert.equal(await connection.getAccountInfo(second.vault, "finalized"), null);
+  await assertSupplyAndBalance(supply - 100n, supply - 300n);
+  await assert.rejects(settleSwap(second, withdrawalSecret.preimage, Keypair.generate()));
+  await assert.rejects(refund(second));
+  await assertSupplyAndBalance(supply - 100n, supply - 300n);
+  console.log("Permissionless HTLC withdrawal settlement and single burn passed");
 });

@@ -428,11 +428,7 @@ test("mints wGRC once per deposit ID, locks and settles withdrawals, and refunds
     assert.ok(response.ok && !reply.error, JSON.stringify(reply.error));
   }
   const invalidSecrets = [];
-  const { recoveryPayload, submitRecovery } = require("../scripts/withdrawal-recover.cjs");
-  const recoveries = [];
-  const recover = (payload, approvals = votes(payload)) =>
-    submitRecovery(program, payload, tokenAccount, approvals, holder);
-  for (const length of [31, 33, 32]) {
+  for (const length of [31, 33]) {
     const bytes = Buffer.alloc(length, 7);
     const fixture = depositFixture({ ...terms, secretHash: hashSecret(bytes), vout: length });
     await fixture.send();
@@ -546,11 +542,16 @@ test("mints wGRC once per deposit ID, locks and settles withdrawals, and refunds
   assert.deepEqual(recorded.commitment, [...winner.subarray(412)]);
   await assert.rejects(bind(loser, votes(loser)), /already in use/i);
   await assert.rejects(settleSwap(second, Buffer.alloc(32)), /InvalidPreimage/);
-  for (const length of [31, 33]) {
+  const { recoveryPayload, submitRecovery } = require("../scripts/withdrawal-recover.cjs");
+  const recoveries = [];
+  const recover = (payload, approvals = votes(payload)) =>
+    submitRecovery(program, payload, tokenAccount, approvals, holder);
+  // A valid preimage must no longer settle a recovered withdrawal.
+  for (const length of [31, 33, 32]) {
     const bytes = Buffer.alloc(length, 9);
-    const invalid = { ...fresh, secretHash: hashSecret(bytes) };
-    const accounts = withdrawalAccounts(invalid);
-    const lockedSignature = await lock(invalid);
+    const recoveryTerms = { ...fresh, secretHash: hashSecret(bytes) };
+    const accounts = withdrawalAccounts(recoveryTerms);
+    const lockedSignature = await lock(recoveryTerms);
     await connection.confirmTransaction(lockedSignature, "finalized");
     const termsState = await readEscrow(connection, accounts.swap);
     termsState.deployment.genesis = state.deployment.genesis;

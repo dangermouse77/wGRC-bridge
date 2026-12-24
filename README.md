@@ -914,6 +914,9 @@ was verified at 19 confirmations. See the
 
 #### 7.4 — Deliver withdrawals (wGRC to GRC)
 
+- [x] Verify permissionless settlement and a single burn after T1 on
+  [offline Surfpool](VALIDATION.md#74--withdrawals).
+
 - [x] Bind one quorum-approved funding digest per withdrawal on Solana.
   The [Surfpool race test](VALIDATION.md#74--withdrawals) passed at
   `0ced1ce`, including rejection of an unfunded refund after authorization.

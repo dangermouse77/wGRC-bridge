@@ -870,6 +870,13 @@ and [no-quorum test evidence](runbooks/gridcoin-htlc-pilot.md#no-quorum-refund-r
 
 #### 7.4 — Withdrawals
 
+On `solchaintest1`, the offline Surfpool suite passed in 228 seconds
+with time travel enabled. An unrelated signer settled an authorized
+withdrawal after T1. Supply fell by 100 base units and the vault closed.
+The suite rejected settlement without authorization, an incorrect preimage,
+matching hashes of 31- and 33-byte inputs, duplicate settlement and refund
+after settlement. The test used a synthetic preimage.
+
 On `solchaintest1`, commit `f240ec8` passed all ten focused Node tests.
 The funding tests used simulated Gridcoin RPC responses to exercise
 sequential signing, verification of saved transaction bytes before

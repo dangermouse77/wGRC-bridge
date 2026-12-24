@@ -914,7 +914,10 @@ was verified at 19 confirmations. See the
 
 #### 7.4 — Deliver withdrawals (wGRC to GRC)
 
-The first implementation covers Solana escrow and an unfunded refund.
+The Solana escrow and unfunded refund passed on offline Surfpool at
+`a9ab2a9`. The suite verified token locking, rejection of early refunds,
+refund after T1, vault closure, and hash reuse protection. See the
+[withdrawal validation results](VALIDATION.md#74--withdrawals).
 Run the local integration suite with `WGRC_SURFPOOL_TIME_TRAVEL=1` on a
 fresh offline Surfpool ledger. Keep these withdrawals on Surfpool until
 reserve transaction verification, funding coordination and settlement

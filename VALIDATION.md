@@ -870,6 +870,13 @@ and [no-quorum test evidence](runbooks/gridcoin-htlc-pilot.md#no-quorum-refund-r
 
 #### 7.4 — Withdrawals
 
+On `solchaintest1`, commit `a9ab2a9` built and deployed to offline
+Surfpool. With `WGRC_SURFPOOL_TIME_TRAVEL=1`, the integration suite
+reported `HTLC withdrawal lock and unfunded refund passed` and zero
+failures. The test verified that locking leaves mint supply unchanged,
+refund before T1 fails, and refund after T1 restores the owner balance,
+closes the vault, and retains the swap record to prevent hash reuse.
+
 | Status | Test | Expected result |
 | --- | --- | --- |
 | [ ] | Open a withdrawal and try funding before Solana finality or with incorrect reserve inputs, amount, fees, change, or HTLC terms. Then fund a valid request, claim on Gridcoin, and submit the published preimage from a non-operator account. | Validators reject the unfinalized or incorrect proposals. One quorum-approved HTLC funds the valid withdrawal. The user claims the expected GRC and anyone can settle once by burning the escrowed wGRC with the matching 32-byte preimage. |

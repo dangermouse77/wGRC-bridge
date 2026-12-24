@@ -23,7 +23,8 @@ async function readEscrow(connection, swap) {
   const mint = pda("mint");
   const vault = pda("swap_vault", swap.toBuffer());
   const { context, value } = await connection.getMultipleAccountsInfoAndContext(
-    [bridge, pda("validator_set", bridge.toBuffer()), swap, vault], "finalized");
+    [bridge, pda("validator_set", bridge.toBuffer()), swap, vault,
+      pda("withdrawal_funding", swap.toBuffer())], "finalized");
   function decode(i, name) {
     assert.ok(value[i]?.owner.equals(program.programId), "Missing or foreign finalized " + name);
     return program.coder.accounts.decode(name, value[i].data);
@@ -47,7 +48,11 @@ async function readEscrow(connection, swap) {
   const t1 = t.t1.toNumber();
   const t2 = t.t2.toNumber();
   assert.ok(t1 <= 0x7fffffff && t1 - t2 >= 21600 && t2 - escrow.createdAt.toNumber() >= 28800);
+  const binding = value[4]?.data.length ? decode(4, "withdrawalFunding") : null;
+  if (binding) assert.ok(binding.swap.equals(swap), "Foreign funding record");
   return {
+    validators: set.validators.map(String),
+    boundDigest: binding && Buffer.from(binding.digest).toString("hex"),
     slot: context.slot, claimKey: claim.toString("hex"), secretHash: Buffer.from(t.secretHash).toString("hex"),
     amountBaseUnits: String(amount), t1, t2, owner: escrow.owner.toBuffer(),
     deployment: { program: program.programId.toBuffer(), bridge: bridge.toBuffer(), mint: mint.toBuffer(),
@@ -144,7 +149,9 @@ async function validateProposal({ swap, rpc, maxFee, read, blockTime }, getUnsig
   checkTimes(latest, tipTime, solTime);
   const report = { swap: String(swap), slot: latest.slot, tip, amountBaseUnits: state.amountBaseUnits,
     feeBaseUnits: funding.fee, htlc: contract.address, vout: funding.index, digest: sha(message).toString("hex") };
-  return { report, inputs: funding.inputs, proposal: { swap: String(swap), unsignedHex } };
+  assert.ok(!latest.boundDigest || latest.boundDigest === report.digest, "Conflicting funding authorization");
+  return { report, message, validators: latest.validators, bound: Boolean(latest.boundDigest),
+    inputs: funding.inputs, proposal: { swap: String(swap), unsignedHex } };
 }
 
 async function main() {

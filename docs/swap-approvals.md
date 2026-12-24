@@ -131,6 +131,26 @@ digest across validators. This command only reads state. Reserve signing
 requires a separate quorum and binding step. Keep withdrawal trials on
 Surfpool until settlement is available.
 
+## Withdrawal funding authorization
+
+The program initializes one permanent PDA at
+`["withdrawal_funding", swap_pubkey]` after verifying two distinct
+approvals over the action-2 payload. The record holds the swap, digest,
+unsigned transaction commitment, script hash and HTLC output index.
+An unfunded refund must supply that same PDA and requires it to be empty.
+Once bound, even a timeout requires a future funded resolution path.
+Keep authorization tests on a fresh offline Surfpool ledger until that
+path is implemented.
+
+The Devnet client `scripts/withdrawal-bind.cjs` accepts
+`attest PROPOSAL OUTPUT`, `bind PROPOSAL APPROVAL1 APPROVAL2`, and
+`check PROPOSAL`. Each mode repeats inspection with the local fee ceiling.
+Attestation uses `WGRC_ATTESTER_KEYPAIR` and submission uses `ANCHOR_WALLET`.
+During the eligible funding window, retry with the same proposal after
+an uncertain response. A matching finalized record satisfies the retry.
+A conflicting digest fails inspection. Reserve signers must require the
+matching finalized authorization before signing.
+
 ## Quorum verification
 
 The read-only `verify_swap_approvals` instruction checks a v1 payload

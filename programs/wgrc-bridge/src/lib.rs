@@ -11,6 +11,7 @@ const WGRC_DECIMALS: u8 = 8;
 const INITIAL_MAX_SUPPLY: u64 = 2_000_000 * 100_000_000;
 const MAX_GRIDCOIN_ADDRESS_LEN: usize = 35;
 mod quorum;
+const WITHDRAWAL_REFUND_KEY: [u8; 33] = hex_literal::hex!("03affd5aa2208d830b72eb54f2bbbeeef7e87153ea05e035721f2722bb67bbac29");
 
 #[program]
 pub mod wgrc_bridge {
@@ -47,7 +48,7 @@ pub mod wgrc_bridge {
             terms.amount > 0 && terms.secret_hash != [0; 32]
                 && matches!(terms.claim_key[0], 2 | 3)
                 && terms.claim_key[1..] != [0; 32]
-                && terms.claim_key != hex_literal::hex!("03affd5aa2208d830b72eb54f2bbbeeef7e87153ea05e035721f2722bb67bbac29")
+                && terms.claim_key != WITHDRAWAL_REFUND_KEY
                 && terms.t2.saturating_sub(now) >= 28_800
                 && terms.t1.saturating_sub(terms.t2) >= 21_600
                 && terms.t1 <= i32::MAX as i64,
@@ -64,6 +65,53 @@ pub mod wgrc_bridge {
             validator_version: a.validator_set.version,
             created_at: now,
             outcome: WithdrawalOutcome::Pending,
+        });
+        Ok(())
+    }
+
+    pub fn bind_withdrawal_funding(
+        ctx: Context<BindWithdrawalFunding>,
+        script_hash: [u8; 32],
+        vout: u32,
+        commitment: [u8; 32],
+    ) -> Result<()> {
+        let a = ctx.accounts;
+        let t = &a.swap.terms;
+        let now = Clock::get()?.unix_timestamp;
+        require!(t.t2.saturating_sub(now) >= 14_400 && t.t1.saturating_sub(now) >= 36_000,
+            BridgeError::WithdrawalWindow);
+        require!(script_hash != [0; 32] && commitment != [0; 32] && vout <= 1,
+            BridgeError::InvalidWithdrawalTerms);
+        // Action 2, zero pilot fee. Only the Gridcoin commitments and index
+        // come from the coordinator. All other terms come from the locked swap.
+        let mut bytes = Vec::with_capacity(444);
+        bytes.extend_from_slice(b"wGRC-swap\x01\x00\x02");
+        bytes.extend_from_slice(&quorum::GRIDCOIN);
+        bytes.extend_from_slice(&quorum::DEVNET);
+        bytes.extend_from_slice(crate::ID.as_ref());
+        bytes.extend_from_slice(a.bridge.key().as_ref());
+        bytes.extend_from_slice(a.mint.key().as_ref());
+        bytes.extend_from_slice(&a.swap.validator_version.to_le_bytes());
+        bytes.extend_from_slice(&t.secret_hash);
+        bytes.extend_from_slice(&t.amount.to_le_bytes());
+        bytes.extend_from_slice(&t.amount.to_le_bytes());
+        bytes.extend_from_slice(&0u16.to_le_bytes());
+        bytes.extend_from_slice(&t.t1.to_le_bytes());
+        bytes.extend_from_slice(&t.t2.to_le_bytes());
+        bytes.extend_from_slice(a.swap.key().as_ref());
+        bytes.extend_from_slice(a.swap.owner.as_ref());
+        bytes.extend_from_slice(&t.claim_key);
+        bytes.extend_from_slice(&WITHDRAWAL_REFUND_KEY);
+        bytes.extend_from_slice(&script_hash);
+        bytes.extend_from_slice(&vout.to_le_bytes());
+        bytes.extend_from_slice(&commitment);
+        quorum::verify(&a.validator_set, a.mint.key(), &a.instructions.to_account_info(), &bytes)?;
+        a.funding.set_inner(WithdrawalFunding {
+            swap: a.swap.key(),
+            digest: solana_sha256_hasher::hash(&bytes).to_bytes(),
+            commitment,
+            script_hash,
+            vout,
         });
         Ok(())
     }
@@ -463,6 +511,38 @@ pub struct LockHtlcWithdrawal<'info> {
     pub system_program: Program<'info, System>,
 }
 
+#[account]
+#[derive(InitSpace)]
+pub struct WithdrawalFunding {
+    pub swap: Pubkey,
+    pub digest: [u8; 32],
+    pub commitment: [u8; 32],
+    pub script_hash: [u8; 32],
+    pub vout: u32,
+}
+
+#[derive(Accounts)]
+pub struct BindWithdrawalFunding<'info> {
+    #[account(mut)]
+    pub payer: Signer<'info>,
+    #[account(seeds = [b"bridge"], bump, constraint = !bridge.paused @ BridgeError::Paused)]
+    pub bridge: Account<'info, Bridge>,
+    #[account(seeds = [b"validator_set", bridge.key().as_ref()], bump, has_one = bridge)]
+    pub validator_set: Account<'info, ValidatorSet>,
+    #[account(seeds = [b"mint"], bump)]
+    pub mint: Account<'info, Mint>,
+    #[account(seeds = [b"swap", swap.terms.secret_hash.as_ref()], bump,
+        constraint = swap.outcome == WithdrawalOutcome::Pending @ BridgeError::WithdrawalResolved)]
+    pub swap: Account<'info, WithdrawalEscrow>,
+    #[account(init, payer = payer, space = 8 + WithdrawalFunding::INIT_SPACE,
+        seeds = [b"withdrawal_funding", swap.key().as_ref()], bump)]
+    pub funding: Account<'info, WithdrawalFunding>,
+    /// CHECK: Native instruction sysvar for the two validator approvals.
+    #[account(address = solana_instructions_sysvar::ID)]
+    pub instructions: UncheckedAccount<'info>,
+    pub system_program: Program<'info, System>,
+}
+
 #[derive(Accounts)]
 pub struct RefundHtlcWithdrawal<'info> {
     #[account(mut)]
@@ -474,6 +554,10 @@ pub struct RefundHtlcWithdrawal<'info> {
     #[account(mut, seeds = [b"swap", swap.terms.secret_hash.as_ref()], bump, has_one = owner,
         constraint = swap.outcome == WithdrawalOutcome::Pending @ BridgeError::WithdrawalResolved)]
     pub swap: Account<'info, WithdrawalEscrow>,
+    /// CHECK: Only the canonical, empty funding PDA permits an unfunded refund.
+    #[account(seeds = [b"withdrawal_funding", swap.key().as_ref()], bump,
+        constraint = funding.data_is_empty() @ BridgeError::FundingAuthorized)]
+    pub funding: UncheckedAccount<'info>,
     #[account(mut, seeds = [b"swap_vault", swap.key().as_ref()], bump,
         token::mint = mint, token::authority = swap)]
     pub vault: Account<'info, TokenAccount>,
@@ -931,4 +1015,6 @@ pub enum BridgeError {
     InvalidWithdrawalTerms,
     #[msg("The withdrawal refund deadline has not been reached.")]
     WithdrawalWindow,
+    #[msg("Funding was authorized. An unfunded refund is unavailable.")]
+    FundingAuthorized,
 }

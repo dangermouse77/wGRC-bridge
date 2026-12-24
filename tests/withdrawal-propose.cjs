@@ -88,6 +88,11 @@ test("two-input proposal round trips through validator inspection without wallet
   assert.deepEqual(result.proposal, { swap: "swap", unsignedHex: "0200000001000000aa" });
   const checked = await validateProposal(context, () => result.proposal.unsignedHex);
   assert.equal(result.report.digest, checked.report.digest);
+  state.boundDigest = result.report.digest;
+  assert.equal((await validateProposal(context, () => result.proposal.unsignedHex)).bound, true);
+  state.boundDigest = "00".repeat(32);
+  await assert.rejects(build(), /Conflicting funding authorization/);
+  delete state.boundDigest;
   previous.confirmations = 5;
   await assert.rejects(build(), /six active-chain/);
 });

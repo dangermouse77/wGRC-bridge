@@ -471,8 +471,9 @@ test("mints wGRC once per deposit ID, locks and settles withdrawals, and refunds
     ...withdrawalAccounts(input), bridge, validatorSet, systemProgram: SystemProgram.programId,
   }).signers([holder]).rpc();
   const lockedAccounts = withdrawalAccounts(withdrawalTerms);
-  const refund = () => program.methods.refundHtlcWithdrawal()
-    .accountsStrict(lockedAccounts).signers([holder]).rpc();
+  const fundingPda = record => pda("withdrawal_funding", record.toBuffer());
+  const refund = (accounts = lockedAccounts) => program.methods.refundHtlcWithdrawal()
+    .accountsStrict({ ...accounts, funding: fundingPda(accounts.swap) }).signers([holder]).rpc();
   const readWithdrawal = () => program.account.withdrawalEscrow.fetch(lockedAccounts.swap, "confirmed");
   const supply = initialSupply + 200n;
   for (const mutation of [
@@ -505,4 +506,37 @@ test("mints wGRC once per deposit ID, locks and settles withdrawals, and refunds
   await assert.rejects(lock({ ...withdrawalTerms, t2: withdrawalTerms.t2.addn(86400),
     t1: withdrawalTerms.t1.addn(86400) }), /already in use/i);
   console.log("HTLC withdrawal lock and unfunded refund passed");
+
+  const fresh = { ...withdrawalTerms, secretHash: [...(await createHtlcSecret()).hash],
+    t2: withdrawalTerms.t2.addn(86400), t1: withdrawalTerms.t1.addn(86400) };
+  const second = withdrawalAccounts(fresh);
+  const signature = await lock(fresh);
+  assert.equal((await connection.confirmTransaction(signature, "finalized")).value.err, null);
+  const state = await readEscrow(connection, second.swap);
+  // The program uses the pilot's Devnet domain even on isolated Surfpool.
+  state.deployment.genesis = proposal(2).subarray(44, 76);
+  const { withdrawalPayload } = require("../scripts/withdrawal-inspect.cjs");
+  const { bindFunding } = require("../scripts/withdrawal-bind.cjs");
+  const messageFor = byte => withdrawalPayload(state, second.swap.toBuffer(), "ab".repeat(32),
+    { index: 1, commitment: Buffer.alloc(32, byte) });
+  const candidate = messageFor(1);
+  const competing = messageFor(2);
+  const bind = (message, signatures) => bindFunding(program, message, signatures);
+  const votes = message => attesters.slice(0, 2).map(key => approve(key, message));
+  await assert.rejects(bind(candidate, votes(candidate).slice(0, 1)), /InvalidQuorum/);
+  await assert.rejects(bind(candidate, votes(competing)), /InvalidQuorum/);
+  assert.equal(await connection.getAccountInfo(fundingPda(second.swap), "confirmed"), null);
+  const race = await Promise.allSettled([candidate, competing].map(message => bind(message, votes(message))));
+  assert.equal(race.filter(result => result.status === "fulfilled").length, 1);
+  const winner = race[0].status === "fulfilled" ? candidate : competing;
+  const loser = winner === candidate ? competing : candidate;
+  const recorded = await program.account.withdrawalFunding.fetch(fundingPda(second.swap), "confirmed");
+  assert.ok(recorded.swap.equals(second.swap));
+  assert.deepEqual(recorded.digest, hashSecret(winner));
+  assert.deepEqual(recorded.commitment, [...winner.subarray(412)]);
+  await assert.rejects(bind(loser, votes(loser)), /already in use/i);
+  await advanceClock(fresh.t1.toNumber() + 60);
+  await assert.rejects(refund(second), /FundingAuthorized/);
+  assert.equal((await getAccount(connection, second.vault, "confirmed")).amount, 100n);
+  console.log("Withdrawal funding binding and conflicting proposal rejection passed");
 });

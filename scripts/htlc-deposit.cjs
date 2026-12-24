@@ -28,13 +28,18 @@ async function contract(rpc, record) {
 
 async function reconstruct(rpc, record) {
   assert.ok(record.claimKey === CLAIM && record.refundKey !== CLAIM);
+  return reconstructHtlc(rpc, record);
+}
+
+async function reconstructHtlc(rpc, record) {
+  assert.match(record.claimKey, /^0[23][a-f0-9]{64}$/);
   assert.match(record.refundKey, /^0[23][a-f0-9]{64}$/);
   assert.match(record.secretHash, /^[a-f0-9]{64}$/);
   const timeout = Buffer.alloc(4);
   timeout.writeInt32LE(record.t1);
-  const redeemScript = "6382012088a820" + record.secretHash + "8821" + CLAIM
+  const redeemScript = "6382012088a820" + record.secretHash + "8821" + record.claimKey
     + "ac6704" + timeout.toString("hex") + "b17521" + record.refundKey + "ac68";
-  const created = await rpc("createhtlc", CLAIM, record.refundKey, record.secretHash, record.t1);
+  const created = await rpc("createhtlc", record.claimKey, record.refundKey, record.secretHash, record.t1);
   const decoded = await rpc("decodescript", redeemScript);
   assert.ok(decoded.htlc?.preimage_size === 32 && /^2[1-9A-HJ-NP-Za-km-z]{33,34}$/.test(decoded.p2sh)
     && Object.values(created).includes(redeemScript) && Object.values(created).includes(decoded.p2sh),
@@ -136,7 +141,7 @@ async function main() {
     recipient: record.recipient, secretHash }, null, 2));
 }
 
-module.exports = { prepare, funding, contract, checkTime, save, reconstruct };
+module.exports = { prepare, funding, contract, checkTime, save, reconstruct, reconstructHtlc };
 if (require.main === module) main().catch(error => {
   console.error(error instanceof SyntaxError ? "Invalid recovery JSON." : error.message);
   process.exitCode = 1;

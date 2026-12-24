@@ -482,17 +482,24 @@ test("mints wGRC once per deposit ID, locks and settles withdrawals, and refunds
     await assert.rejects(lock({ ...withdrawalTerms, ...mutation }), /InvalidWithdrawalTerms/);
   }
   await assert.rejects(lock({ ...withdrawalTerms, secretHash: terms.secretHash }), /already in use/i);
-  await lock(withdrawalTerms);
+  const lockSignature = await lock(withdrawalTerms);
+  assert.equal((await connection.confirmTransaction(lockSignature, "finalized")).value.err, null);
   const pending = await readWithdrawal();
   assert.ok(pending.outcome.pending && pending.owner.equals(holder.publicKey));
   assert.equal(pending.validatorVersion.toString(), configured.version.toString());
   assert.deepEqual(pending.terms.claimKey, withdrawalTerms.claimKey);
+  const { readEscrow } = require("../scripts/withdrawal-inspect.cjs");
+  const inspected = await readEscrow(connection, lockedAccounts.swap);
+  assert.equal(inspected.amountBaseUnits, "100");
+  assert.equal(inspected.secretHash, Buffer.from(hash).toString("hex"));
   assert.equal((await getAccount(connection, lockedAccounts.vault, "confirmed")).amount, 100n);
   await assert.rejects(refund(), /WithdrawalWindow/);
   await assertSupplyAndBalance(supply, supply - 100n);
   await advanceClock(withdrawalTerms.t1.toNumber() + 60);
-  await refund();
+  const refundSignature = await refund();
+  assert.equal((await connection.confirmTransaction(refundSignature, "finalized")).value.err, null);
   assert.ok((await readWithdrawal()).outcome.refunded);
+  await assert.rejects(readEscrow(connection, lockedAccounts.swap), /pending withdrawal/);
   assert.equal(await connection.getAccountInfo(lockedAccounts.vault, "confirmed"), null);
   await assertSupplyAndBalance(supply);
   await assert.rejects(lock({ ...withdrawalTerms, t2: withdrawalTerms.t2.addn(86400),

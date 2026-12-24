@@ -12,24 +12,22 @@ const programId = "AvqkRykFXfx31fDYnJq7kPkNpgiMA6LbknavHMvjz3Zy";
 const fields = ["recipient", "secretHash", "amountBaseUnits", "t1", "t2", "txid",
   "vout", "claimKey", "refundKey", "scriptHash", "address"];
 
-function payload(p, deployment) {
-  for (const key of ["txid", "secretHash", "scriptHash"]) {
-    assert.ok(typeof p[key] === "string" && /^[a-f0-9]{64}$/.test(p[key]) && !/^0+$/.test(p[key]), key);
-  }
+function approvalPrefix(p, deployment, action) {
+  assert.ok(typeof p.secretHash === "string" && /^[a-f0-9]{64}$/.test(p.secretHash)
+    && !/^0+$/.test(p.secretHash), "secretHash");
   for (const key of ["claimKey", "refundKey"]) {
     assert.ok(typeof p[key] === "string" && /^0[23][a-f0-9]{64}$/.test(p[key]), key);
   }
   assert.ok(typeof p.amountBaseUnits === "string" && /^[1-9]\d{0,19}$/.test(p.amountBaseUnits));
-  assert.ok(Number.isInteger(p.vout) && p.vout >= 0 && p.vout <= 0xffffffff);
   assert.ok(Number.isInteger(p.t1) && p.t1 <= 0x7fffffff && Number.isInteger(p.t2)
     && p.t2 > 0 && p.t1 - p.t2 >= 21600, "Invalid HTLC deadlines");
-  const bytes = Buffer.alloc(412);
+  const bytes = Buffer.alloc(246);
   bytes.write("wGRC-swap");
   bytes.writeUInt16LE(1, 9);
-  bytes[11] = 1;
+  bytes[11] = action;
   genesis.copy(bytes, 12);
   for (const [offset, value] of [[44, deployment.genesis], [76, deployment.program],
-    [108, deployment.bridge], [140, deployment.mint], [246, deployment.recipient]]) {
+    [108, deployment.bridge], [140, deployment.mint]]) {
     assert.equal(value.length, 32);
     value.copy(bytes, offset);
   }
@@ -39,6 +37,18 @@ function payload(p, deployment) {
   bytes.writeBigUInt64LE(BigInt(p.amountBaseUnits), 220);
   bytes.writeBigInt64LE(BigInt(p.t1), 230);
   bytes.writeBigInt64LE(BigInt(p.t2), 238);
+  return bytes;
+}
+
+function payload(p, deployment) {
+  for (const key of ["txid", "scriptHash"]) {
+    assert.ok(typeof p[key] === "string" && /^[a-f0-9]{64}$/.test(p[key]) && !/^0+$/.test(p[key]), key);
+  }
+  assert.ok(Number.isInteger(p.vout) && p.vout >= 0 && p.vout <= 0xffffffff);
+  const bytes = Buffer.alloc(412);
+  approvalPrefix(p, deployment, 1).copy(bytes);
+  assert.equal(deployment.recipient.length, 32);
+  deployment.recipient.copy(bytes, 246);
   bytes.write(p.claimKey, 278, "hex");
   bytes.write(p.refundKey, 311, "hex");
   bytes.write(p.txid, 344, "hex");
@@ -51,7 +61,7 @@ function checkTimes(p, grcTime, solTime, local = Math.floor(Date.now() / 1000)) 
   assert.ok(Number.isSafeInteger(grcTime) && Math.abs(local - grcTime) <= 1800, "Stale Gridcoin tip");
   assert.ok(Number.isSafeInteger(solTime) && Math.abs(local - solTime) <= 120, "Stale Solana slot");
   const now = Math.max(grcTime, solTime, local);
-  assert.ok(p.t1 - now >= 36000 && p.t2 - now >= 14400, "Insufficient remaining deposit time");
+  assert.ok(p.t1 - now >= 36000 && p.t2 - now >= 14400, "Insufficient remaining swap time");
 }
 
 async function inspectFunding(rpc, p, script) {
@@ -267,7 +277,7 @@ async function main() {
     amountBaseUnits: p.amountBaseUnits, digest: digest.toString("hex") });
 }
 
-module.exports = { payload, checkTimes, inspectFunding, approvalInstructions, submitMint };
+module.exports = { approvalPrefix, payload, checkTimes, inspectFunding, approvalInstructions, submitMint };
 if (require.main === module) main().catch(error => {
   console.error(error instanceof SyntaxError ? "Invalid JSON input" : error.message);
   process.exitCode = 1;

@@ -925,7 +925,9 @@ are implemented. Funding a live withdrawal now would leave the owner
 able to refund the wGRC after T1 even if they claimed the GRC.
 
 - [ ] The user escrows wGRC on Solana under a fresh hash, naming their Gridcoin
-  claim public key and Solana refund deadline `T1`. After Solana finality,
+  claim public key and Solana refund deadline `T1`. See the
+  [read-only validator inspection](docs/swap-approvals.md#withdrawal-inspection).
+  After Solana finality,
   each validator verifies the escrow and the proposed reserve transaction,
   including inputs, amount, fees, reserve change, and HTLC output. The HTLC
   pays the user's claim key or refunds to the bridge refund key after `T2`.

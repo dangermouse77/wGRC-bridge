@@ -78,6 +78,28 @@ attesting or signing any reserve input. Reconstruct the redeem script using T2.
 Reserve input signatures use native Gridcoin transaction signing. They are
 separate from validator attestations.
 
+## Withdrawal inspection
+
+Each validator uses its own bridge RPC configuration and a locally chosen
+maximum network fee in Gridcoin base units. For example, 100000 caps the
+fee at 0.001 GRC. The proposal JSON contains exactly two fields, `swap`
+(the Solana withdrawal PDA in base58) and `unsignedHex` (lowercase Gridcoin
+transaction hex). Use an IDL built from the matching bridge revision.
+
+```bash
+ANCHOR_PROVIDER_URL=https://api.devnet.solana.com \
+WGRC_MAX_FUNDING_FEE_BASE_UNITS=100000 \
+node scripts/withdrawal-inspect.cjs proposal.json
+```
+
+The inspector requires a finalized Devnet withdrawal and Gridcoin Testnet.
+It assumes zero operator fees and rebuilds the unsigned transaction with
+the local node's default input sequences and output order. The pilot scans
+up to 1440 blocks per input and rejects older inputs. Compare the returned
+digest across validators. This command only reads state. Reserve signing
+requires a separate quorum and binding step. Keep withdrawal trials on
+Surfpool until settlement is available.
+
 ## Quorum verification
 
 The read-only `verify_swap_approvals` instruction checks a v1 payload

@@ -914,15 +914,18 @@ was verified at 19 confirmations. See the
 
 #### 7.4 — Deliver withdrawals (wGRC to GRC)
 
+- [x] Bind one quorum-approved funding digest per withdrawal on Solana.
+  The [Surfpool race test](VALIDATION.md#74--withdrawals) passed at
+  `0ced1ce`, including rejection of an unfunded refund after authorization.
+
 The Solana escrow and unfunded refund passed on offline Surfpool at
 `a9ab2a9`. The suite verified token locking, rejection of early refunds,
 refund after T1, vault closure, and hash reuse protection. See the
 [withdrawal validation results](VALIDATION.md#74--withdrawals).
 Run the local integration suite with `WGRC_SURFPOOL_TIME_TRAVEL=1` on a
-fresh offline Surfpool ledger. Keep these withdrawals on Surfpool until
-reserve transaction verification, funding coordination and settlement
-are implemented. Funding a live withdrawal now would leave the owner
-able to refund the wGRC after T1 even if they claimed the GRC.
+fresh offline Surfpool ledger. Keep withdrawals on Surfpool until reserve
+signing, settlement and funded recovery are available. Authorization blocks
+the unfunded refund, so an authorized escrow currently stays locked.
 
 - [ ] The user escrows wGRC on Solana under a fresh hash, naming their Gridcoin
   claim public key and Solana refund deadline `T1`. See the

@@ -870,6 +870,14 @@ and [no-quorum test evidence](runbooks/gridcoin-htlc-pilot.md#no-quorum-refund-r
 
 #### 7.4 — Withdrawals
 
+On `solchaintest1`, commit `0ced1ce` passed all seven focused Node tests
+and the offline Surfpool suite. Two quorum-approved proposals raced for
+one withdrawal. Exactly one succeeded, and the stored digest and unsigned
+transaction commitment matched the winner. The program rejected the
+competing proposal on retry and blocked an unfunded refund after T1.
+The vault retained its 100 base units. Independent coordinator failover
+and live Gridcoin signing remain open.
+
 On `solchaintest1`, commit `46d7675` passed all seven focused Node tests
 and the offline Surfpool regression suite with zero failures. Simulated
 Gridcoin RPC tests covered exact change, zero change, and a two-input

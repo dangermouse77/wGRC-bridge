@@ -914,6 +914,12 @@ was verified at 19 confirmations. See the
 
 #### 7.4 — Deliver withdrawals (wGRC to GRC)
 
+The [pilot withdrawal client](runbooks/gridcoin-htlc-pilot.md#withdrawal-client-preflight)
+prepares a private recovery file, simulates a Devnet lock and checks explicit
+Testnet reserve inputs. Only `lock`, `refund` and `claim` submit transactions.
+Keep the recovery file on the claimant host. Validators need the public swap
+address, never the file.
+
 - [x] Verify funded withdrawal recovery on offline Surfpool. At `48bed99`,
   the owner recovered the escrow with quorum evidence of either a reserve
   refund or a conflicting spend. Both cases used simulated Gridcoin evidence.

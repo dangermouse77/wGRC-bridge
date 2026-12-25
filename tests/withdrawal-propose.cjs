@@ -84,6 +84,10 @@ test("two-input proposal round trips through validator inspection without wallet
   const build = () => validateProposal(context, async options =>
     (await buildUnsigned(options, inputs, 100000n)).hex);
   const result = await build();
+  const { dryFunding } = require("../scripts/htlc-withdrawal.cjs");
+  const view = { tip: blockhash, contract: { address, outputScript: htlcScript }, script: reserveScript };
+  const preflight = () => dryFunding(rpc, state, view, 100000n, inputs, 100000n);
+  assert.equal((await preflight()).changeBaseUnits, "9899999");
   assert.equal(result.report.feeBaseUnits, "100000");
   assert.deepEqual(result.proposal, { swap: "swap", unsignedHex: "0200000001000000aa" });
   const checked = await validateProposal(context, () => result.proposal.unsignedHex);
@@ -94,5 +98,6 @@ test("two-input proposal round trips through validator inspection without wallet
   await assert.rejects(build(), /Conflicting funding authorization/);
   delete state.boundDigest;
   previous.confirmations = 5;
+  await assert.rejects(preflight(), /six active-chain/);
   await assert.rejects(build(), /six active-chain/);
 });

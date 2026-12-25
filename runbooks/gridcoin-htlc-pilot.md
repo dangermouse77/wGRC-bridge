@@ -507,6 +507,77 @@ and both test results alongside the binaries.
 Keep the Phase 7.1 validation open until the pilot binary hashes, contract
 match, and live claim and refund results are recorded.
 
+## Withdrawal client preflight
+
+Use a freshly built IDL. On `gridtestbridge1`, create a dedicated Testnet
+claim address with `gt getnewaddress 'wGRC-Withdrawal-Claim-001'`.
+Back up the wallet. For this pilot the same wallet knows the reserve
+redeem script and owns the claimant key. A production claimant needs
+independent key custody. On `solchaintest1` use the owner wallet and
+the assigned Gridcoin RPC from `relayer/bridge.dev.json`.
+
+```bash
+cd ~/solana-projects/wGRC-bridge
+export ANCHOR_PROVIDER_URL=https://api.devnet.solana.com
+export ANCHOR_WALLET="$HOME/.config/solana/devnet.json"
+unset WGRC_SURFPOOL_TIME_TRAVEL GRC_RPC_URL GRC_RPC_USER GRC_RPC_PASSWORD
+unset GRC_BRIDGE_RPC_URL GRC_BRIDGE_RPC_USER GRC_BRIDGE_RPC_PASSWORD
+export WGRC_MAX_FUNDING_FEE_BASE_UNITS=100000
+umask 077
+install -d -m 700 "$HOME/wgrc-recovery"
+file="$HOME/wgrc-recovery/withdrawal-001.json"
+input=579ddc20687a02fac116484fd904a171e4f9577fcea30a14a1ce3e0eadea225e:0
+read -r -p 'Public Gridcoin claim address: ' claim
+node scripts/htlc-withdrawal.cjs prepare "$file" 0.10000000 "$claim"
+node scripts/htlc-withdrawal.cjs simulate "$file"
+node scripts/htlc-withdrawal.cjs preflight "$file" 100000 "$input"
+node scripts/htlc-withdrawal.cjs status "$file"
+```
+
+Only prepare once. It writes the preimage with exclusive creation and
+mode 0600. Back up the file privately. T2 is 12 hours from preparation,
+T1 is 18 hours. At least eight hours must remain before T2 at lock.
+Simulation checks only Solana. A full preflight must show both
+`simulation: passed` and `gridcoin: passed`. Expect `absent` before locking.
+The historical 0.999 GRC input is an example. The validator scan requires
+six confirmations and rejects inputs more than 1,440 blocks behind the tip.
+Use a recent eligible reserve outpoint if necessary. Preflight neither
+reserves inputs nor proves both signing wallets can sign. The example
+funding fee is 0.001 GRC, separate from the eventual claim fee.
+
+### State-changing steps for a scheduled rehearsal
+
+Only after checking the deployment, both signing wallets and recovery
+readiness, run `node scripts/htlc-withdrawal.cjs lock "$file" 100000 "$input"`.
+This repeats preflight and submits only the Solana lock. Check `status`
+after any timeout. Reuse the same file. Send the public swap PDA to the
+coordinator for [proposal and binding](../docs/swap-approvals.md).
+If funding was never bound, use `node scripts/htlc-withdrawal.cjs refund "$file"`
+at or after T1. Otherwise use quorum recovery or settlement.
+
+After funding, set `funding_txid` to the confirmed Testnet funding ID.
+Run `node scripts/htlc-withdrawal.cjs verify-claim "$file" "$funding_txid"`.
+It checks the finalized pending escrow, exact authorized transaction,
+HTLC amount, script and unspent status, six confirmations and the pilot
+four-hour T2 and ten-hour T1 margins. This conservative claim cutoff can
+leave a late withdrawal for recovery. The claim publishes the preimage.
+Use a fresh owned payout address in `destination` and a trusted local
+wallet or an SSH tunnel to the assigned wallet for that operation.
+
+```bash
+# Separate terminal on solchaintest1
+ssh -p 9977 -N -o ExitOnForwardFailure=yes -L 127.0.0.1:35715:127.0.0.1:25715 dm@gridtestbridge1
+```
+
+```bash
+# Original terminal, after verifying the funding and destination
+GRC_BRIDGE_RPC_URL=http://127.0.0.1:35715 node scripts/htlc-withdrawal.cjs claim "$file" "$funding_txid" "$destination"
+```
+
+Verify the resulting spend and payout independently. An uncertain claim
+response may already have exposed the preimage. Inspect the spend before
+any retry. Use the existing settlement relay for the published preimage.
+
 ## Withdrawal rehearsals
 
 The [offline Surfpool run](../VALIDATION.md#74--withdrawals) at `48bed99`

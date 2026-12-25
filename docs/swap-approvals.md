@@ -138,9 +138,10 @@ The program initializes one permanent PDA at
 approvals over the action-2 payload. The record holds the swap, digest,
 unsigned transaction commitment, script hash and HTLC output index.
 An unfunded refund must supply that same PDA and requires it to be empty.
-Once bound, even a timeout requires a future funded resolution path.
-Keep authorization tests on a fresh offline Surfpool ledger until that
-path is implemented.
+Once bound, timeout alone is insufficient. Use settlement or the
+[funded recovery path](#withdrawal-recovery-authorization).
+Before locking, run the [client preflight](../runbooks/gridcoin-htlc-pilot.md#withdrawal-client-preflight).
+It discards its unsigned template. Build the actual proposal from the finalized lock.
 
 The Devnet client `scripts/withdrawal-bind.cjs` accepts
 `attest PROPOSAL OUTPUT`, `bind PROPOSAL APPROVAL1 APPROVAL2`, and

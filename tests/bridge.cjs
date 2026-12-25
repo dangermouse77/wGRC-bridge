@@ -455,7 +455,7 @@ test("mints wGRC once per deposit ID, locks and settles withdrawals, and refunds
   console.log("HTLC deposit release, cancellation and expiry passed");
 
   const { createHtlcSecret } = await import("../clients/htlc-preimage.mjs");
-  const { hash } = await createHtlcSecret();
+  const { hash, preimage } = await createHtlcSecret();
   const withdrawalTerms = {
     secretHash: [...hash], amount: new BN(100), claimKey: terms.refundKey,
     t2: new BN(deadline + 12 * 3600), t1: new BN(deadline + 18 * 3600),
@@ -483,7 +483,21 @@ test("mints wGRC once per deposit ID, locks and settles withdrawals, and refunds
     await assert.rejects(lock({ ...withdrawalTerms, ...mutation }), /InvalidWithdrawalTerms/);
   }
   await assert.rejects(lock({ ...withdrawalTerms, secretHash: terms.secretHash }), /already in use/i);
-  const lockSignature = await lock(withdrawalTerms);
+  const { client, simulateLock } = require("../scripts/htlc-withdrawal.cjs");
+  const { Wallet } = require("@anchor-lang/core");
+  const ownerProgram = new Program(idl, new AnchorProvider(connection, new Wallet(holder), provider.opts));
+  const localRecord = {
+    owner: String(holder.publicKey), program: String(program.programId), amountBaseUnits: "100",
+    secret: Buffer.from(preimage).toString("hex"), secretHash: Buffer.from(hash).toString("hex"),
+    claimKey: Buffer.from(withdrawalTerms.claimKey).toString("hex"),
+    claimAddress: "msAW5g5joj5tKCfN5HooBtjGqewWjNAijZ",
+    t1: withdrawalTerms.t1.toNumber(), t2: withdrawalTerms.t2.toNumber(),
+  };
+  const user = client(ownerProgram, localRecord);
+  assert.ok(user.swap.equals(lockedAccounts.swap) && user.ownerTokens.equals(tokenAccount));
+  await simulateLock(ownerProgram, user, localRecord, configured.validators);
+  assert.equal(await connection.getAccountInfo(user.swap, "confirmed"), null);
+  const lockSignature = await user.lock().rpc();
   assert.equal((await connection.confirmTransaction(lockSignature, "finalized")).value.err, null);
   const pending = await readWithdrawal();
   assert.ok(pending.outcome.pending && pending.owner.equals(holder.publicKey));
@@ -497,7 +511,7 @@ test("mints wGRC once per deposit ID, locks and settles withdrawals, and refunds
   await assert.rejects(refund(), /WithdrawalWindow/);
   await assertSupplyAndBalance(supply, supply - 100n);
   await advanceClock(withdrawalTerms.t1.toNumber() + 60);
-  const refundSignature = await refund();
+  const refundSignature = await user.refund().rpc();
   assert.equal((await connection.confirmTransaction(refundSignature, "finalized")).value.err, null);
   assert.ok((await readWithdrawal()).outcome.refunded);
   await assert.rejects(readEscrow(connection, lockedAccounts.swap), /pending withdrawal/);
@@ -506,6 +520,7 @@ test("mints wGRC once per deposit ID, locks and settles withdrawals, and refunds
   await assert.rejects(lock({ ...withdrawalTerms, t2: withdrawalTerms.t2.addn(86400),
     t1: withdrawalTerms.t1.addn(86400) }), /already in use/i);
   console.log("HTLC withdrawal lock and unfunded refund passed");
+  console.log("Withdrawal client simulation, lock and refund passed");
 
   const withdrawalSecret = await createHtlcSecret();
   const fresh = { ...withdrawalTerms, secretHash: [...withdrawalSecret.hash],

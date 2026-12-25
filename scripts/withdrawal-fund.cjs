@@ -137,7 +137,7 @@ async function main() {
   console.log({ txid: await broadcast(await inspect(), record), status: "broadcast" });
 }
 
-module.exports = { unsignedBytes, sign, known, broadcast };
+module.exports = { unsignedBytes, sign, known, broadcast, reserveRedeemScript };
 if (require.main === module) main().catch(error => {
   console.error(error.message);
   process.exitCode = 1;

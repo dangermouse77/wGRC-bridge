@@ -47,7 +47,8 @@ async function main() {
   console.log("Validator set verified", validatorSet.toBase58());
 }
 
-main().catch(error => {
+module.exports = { validators };
+if (require.main === module) main().catch(error => {
   console.error(error.message);
   process.exitCode = 1;
 });

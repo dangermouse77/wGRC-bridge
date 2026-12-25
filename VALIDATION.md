@@ -870,6 +870,15 @@ and [no-quorum test evidence](runbooks/gridcoin-htlc-pilot.md#no-quorum-refund-r
 
 #### 7.4 — Withdrawals
 
+Run `node --test tests/withdrawal-*.cjs` for the client and funding tests.
+The client tests use simulated wallets and RPC responses. They cover
+private preimage generation, ownership, clock skew, ATA and rent checks,
+simulation without submission, reused swaps, funding commitments and
+spent or shallow outputs. The Surfpool suite now uses the owner client
+for simulation, lock and unfunded refund. Look for
+`Withdrawal client simulation, lock and refund passed` on a fresh run.
+The earlier results below predate this client.
+
 On `solchaintest1`, commit `48bed99` passed the offline Surfpool integration
 suite in 355.889 seconds (one test, zero failures, zero skips). The operator
 redeployed the existing recovery build on port 8909 with `--use-rpc` and

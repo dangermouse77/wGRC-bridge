@@ -61,6 +61,17 @@ async function readEscrow(connection, swap, { recovery = false } = {}) {
   };
 }
 
+async function inspectReserve(rpc, { txid, vout }, script, options = {}) {
+  const tx = await rpc("getrawtransaction", txid, true);
+  const out = tx.vout?.[vout];
+  assert.ok(tx.txid === txid && out?.n === vout && out.scriptPubKey.hex === script,
+    "Reserve output mismatch");
+  const amountBaseUnits = String(baseUnits(out.value));
+  assert.ok(BigInt(amountBaseUnits) > 0n, "Empty reserve output");
+  const evidence = await inspectFunding(rpc, { txid, vout, amountBaseUnits }, script, options);
+  return { ...evidence, amountBaseUnits };
+}
+
 async function inspectTransaction(rpc, hex, amount, contract, reserveScript, maxFee) {
   assert.ok(typeof hex === "string" && hex.length <= 200000 && /^(?:[a-f0-9]{2})+$/.test(hex));
   const tx = await rpc("decoderawtransaction", hex);
@@ -74,10 +85,8 @@ async function inspectTransaction(rpc, hex, amount, contract, reserveScript, max
     const id = txid + ":" + vout;
     assert.ok(!seen.has(id), "Duplicate reserve input");
     seen.add(id);
-    const previous = await rpc("getrawtransaction", txid, true);
-    const units = baseUnits(previous.vout[vout].value);
-    await inspectFunding(rpc, { txid, vout, amountBaseUnits: String(units) }, reserveScript);
-    total += units;
+    const verified = await inspectReserve(rpc, { txid, vout }, reserveScript);
+    total += BigInt(verified.amountBaseUnits);
     inputs.push({ txid, vout });
   }
   let index = -1;
@@ -164,7 +173,7 @@ async function main() {
   console.log(JSON.stringify(report));
 }
 
-module.exports = { inspectTransaction, withdrawalPayload, readEscrow, inspectProposal, validateProposal, reserve, refundKey };
+module.exports = { inspectReserve, inspectTransaction, withdrawalPayload, readEscrow, inspectProposal, validateProposal, reserve, refundKey };
 if (require.main === module) main().catch(error => {
   console.error(error.message);
   process.exitCode = 1;

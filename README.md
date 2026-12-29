@@ -914,6 +914,10 @@ was verified at 19 confirmations. See the
 
 #### 7.4 — Deliver withdrawals (wGRC to GRC)
 
+Run [historical reserve verification](runbooks/gridcoin-htlc-pilot.md#historical-reserve-verification)
+on each relayer before preflighting older multisig inputs. The verifier
+checks active blocks and pending spends independently of wallet accounting.
+
 The [pilot withdrawal client](runbooks/gridcoin-htlc-pilot.md#withdrawal-client-preflight)
 prepares a private recovery file, simulates a Devnet lock and checks explicit
 Testnet reserve inputs. Only `lock`, `refund` and `claim` submit transactions.

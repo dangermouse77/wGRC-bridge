@@ -870,6 +870,11 @@ and [no-quorum test evidence](runbooks/gridcoin-htlc-pilot.md#no-quorum-refund-r
 
 #### 7.4 — Withdrawals
 
+Run `node --test tests/withdrawal-history.cjs` for simulated historical
+reserve checks. Coverage includes 6,801 confirmations, checkpoint reuse,
+interruption, reorgs, pending and confirmed spends, and the unchanged
+HTLC deposit scan limit. Live reserve verification remains pending.
+
 Run `node --test tests/withdrawal-*.cjs` for the client and funding tests.
 The client tests use simulated wallets and RPC responses. They cover
 private preimage generation, ownership, clock skew, ATA and rent checks,

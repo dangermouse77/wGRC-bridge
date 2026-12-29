@@ -507,6 +507,33 @@ and both test results alongside the binaries.
 Keep the Phase 7.1 validation open until the pilot binary hashes, contract
 match, and live claim and refund results are recorded.
 
+## Historical reserve verification
+
+All three pilot wallets returned an empty filtered listunspent and no spent
+flag for the 0.999 GRC reserve output at 6,801 confirmations. Those results
+do not establish spend status. On each relayer, use its assigned Testnet
+node and run twice as the same account used for proposal inspection:
+
+```bash
+cd ~/solana-projects/wGRC-bridge
+unset GRC_BRIDGE_RPC_URL GRC_BRIDGE_RPC_USER GRC_BRIDGE_RPC_PASSWORD
+unset GRC_RPC_URL GRC_RPC_USER GRC_RPC_PASSWORD
+input=579ddc20687a02fac116484fd904a171e4f9577fcea30a14a1ce3e0eadea225e:0
+node scripts/reserve-history.cjs "$input"
+node scripts/reserve-history.cjs "$input"
+```
+
+Check the reported node, origin block, amount (99900000 base units) and
+unspent status. Compare at the same tip. If the tip moves, rerun the
+command. The first historical scan checks decoded inputs from the funding
+block through the snapshot tip. Each validator keeps its own trusted
+checkpoints under ~/.local/state/wgrc/reserve-testnet-v1 with progress saved
+every 128 blocks. Never import another validator's checkpoint. Append
+`--rebuild` for an independent full rescan if local state is suspect.
+An orphaned checkpoint forces a rescan. Missing history, a disconnected
+block or any confirmed or pending spend prevents approval. A successful
+check describes that node's snapshot only and does not reserve the input.
+
 ## Withdrawal client preflight
 
 Use a freshly built IDL. On `gridtestbridge1`, create a dedicated Testnet
@@ -540,8 +567,8 @@ T1 is 18 hours. At least eight hours must remain before T2 at lock.
 Simulation checks only Solana. A full preflight must show both
 `simulation: passed` and `gridcoin: passed`. Expect `absent` before locking.
 The historical 0.999 GRC input is an example. The validator scan requires
-six confirmations and rejects inputs more than 1,440 blocks behind the tip.
-Use a recent eligible reserve outpoint if necessary. Preflight neither
+six confirmations and uses the historical verifier for older reserve inputs.
+Preflight neither
 reserves inputs nor proves both signing wallets can sign. The example
 funding fee is 0.001 GRC, separate from the eventual claim fee.
 

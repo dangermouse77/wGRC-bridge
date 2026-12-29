@@ -125,11 +125,11 @@ node scripts/withdrawal-inspect.cjs proposal.json
 
 The inspector requires a finalized Devnet withdrawal and Gridcoin Testnet.
 It assumes zero operator fees and rebuilds the unsigned transaction with
-the local node's default input sequences and output order. The pilot scans
-up to 1440 blocks per input and rejects older inputs. Compare the returned
-digest across validators. This command only reads state. Reserve signing
-requires a separate quorum and binding step. Keep withdrawal trials on
-Surfpool until settlement is available.
+the local node's default input sequences and output order. For reserve inputs
+older than 1,440 blocks it [resumes a local chain scan](../runbooks/gridcoin-htlc-pilot.md#historical-reserve-verification).
+Recent inputs are scanned directly. Both paths check the current mempool.
+Compare the returned digest across validators. Inspection writes only local
+checkpoints. Reserve signing requires a separate quorum and binding step.
 
 ## Withdrawal funding authorization
 

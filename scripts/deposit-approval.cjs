@@ -64,7 +64,7 @@ function checkTimes(p, grcTime, solTime, local = Math.floor(Date.now() / 1000)) 
   assert.ok(p.t1 - now >= 36000 && p.t2 - now >= 14400, "Insufficient remaining swap time");
 }
 
-async function inspectFunding(rpc, p, script) {
+async function inspectFunding(rpc, p, script, reserveScan) {
   const tx = await rpc("getrawtransaction", p.txid, true);
   assert.ok(tx.txid === p.txid && Number.isInteger(tx.confirmations) && tx.confirmations >= 6
     && /^[a-f0-9]{64}$/.test(tx.blockhash), "Funding needs six active-chain confirmations");
@@ -77,22 +77,29 @@ async function inspectFunding(rpc, p, script) {
   const tip = await rpc("getbestblockhash");
   const height = await rpc("getblockcount");
   assert.ok(Number.isSafeInteger(height) && height - block.height >= 5
-    && height - block.height <= 1440, "Funding outside the pilot inspection range");
+    && (reserveScan || height - block.height <= 1440), "Funding outside the pilot inspection range");
   function checkInputs(transaction) {
     assert.ok(Array.isArray(transaction?.vin) && transaction.vin.length > 0, "Missing transaction inputs");
     assert.ok(transaction.vin.every(input => input.coinbase !== undefined ||
       (/^[a-f0-9]{64}$/.test(input.txid) && Number.isInteger(input.vout))), "Invalid transaction inputs");
     assert.ok(!transaction.vin.some(input => input.txid === p.txid && input.vout === p.vout),
-      "HTLC output already spent or has a pending spend");
+      "Output already spent or has a pending spend");
   }
-  for (let n = block.height; n <= height; n++) {
-    const hash = await rpc("getblockhash", n);
-    const current = n === block.height ? block : await rpc("getblock", hash, true);
-    assert.ok(current.hash === hash && current.height === n && Array.isArray(current.tx)
-      && current.tx.length > 0, "Missing active block transactions");
-    if (n === block.height) assert.ok(hash === tx.blockhash && current.tx.some(entry => entry.txid === p.txid),
-      "Funding transaction missing from its block");
-    for (const transaction of current.tx) checkInputs(transaction);
+  let history;
+  if (reserveScan && height - block.height > 1440) {
+    assert.equal(block.hash, tx.blockhash, "Wrong reserve funding block");
+    history = await require("./reserve-history.cjs").scanHistory(
+      rpc, p, script, block, height, tip, checkInputs, reserveScan);
+  } else {
+    for (let n = block.height; n <= height; n++) {
+      const hash = await rpc("getblockhash", n);
+      const current = n === block.height ? block : await rpc("getblock", hash, true);
+      assert.ok(current.hash === hash && current.height === n && Array.isArray(current.tx)
+        && current.tx.length > 0, "Missing active block transactions");
+      if (n === block.height) assert.ok(hash === tx.blockhash && current.tx.some(entry => entry.txid === p.txid),
+        "Funding transaction missing from its block");
+      for (const transaction of current.tx) checkInputs(transaction);
+    }
   }
   const mempool = async () => {
     const ids = await rpc("getrawmempool");
@@ -107,7 +114,8 @@ async function inspectFunding(rpc, p, script) {
   }
   assert.deepEqual(await mempool(), before, "Gridcoin mempool changed. Retry inspection.");
   assert.equal(await rpc("getbestblockhash"), tip, "Gridcoin tip changed. Retry inspection.");
-  return { blockhash: tx.blockhash, confirmations: tx.confirmations };
+  return { blockhash: tx.blockhash, confirmations: tx.confirmations,
+    ...(reserveScan ? { tip, ...history } : {}) };
 }
 
 async function deployment(p) {

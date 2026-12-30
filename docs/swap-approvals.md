@@ -164,7 +164,7 @@ own Gridcoin RPC. The reserve redeem script must be registered in each wallet.
 node scripts/withdrawal-fund.cjs sign proposal.json partial.json
 # Second signer, after copying proposal.json and partial.json
 node scripts/withdrawal-fund.cjs sign proposal.json complete.json partial.json
-# Coordinator, after funded settlement and recovery are available
+# Coordinator, after checking the completed artifact and funding window
 node scripts/withdrawal-fund.cjs broadcast proposal.json complete.json
 ```
 
@@ -177,8 +177,11 @@ window. Transfer the completed artifact as carefully as a signed transaction.
 
 The funding tests use simulated Gridcoin RPC responses. The Solana settlement
 and recovery instructions [passed on Surfpool](../VALIDATION.md#74--withdrawals)
-at `48bed99`. Before live funding, verify the pinned Gridcoin build's legacy
-signing RPC and reserve redeem-script metadata.
+at `48bed99`. [Withdrawal 002](../runbooks/gridcoin-htlc-pilot.md#withdrawal-002-live-settlement)
+verified the two-wallet signing RPC, native verification, broadcast and
+settlement on the test networks. Live recovery is still pending. All three
+relayers need matching local IDLs. Compare `sha256sum target/idl/wgrc_bridge.json`
+if decoding fails with `Account not found: withdrawalEscrow`.
 
 ## Withdrawal recovery authorization
 

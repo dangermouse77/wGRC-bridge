@@ -870,10 +870,25 @@ and [no-quorum test evidence](runbooks/gridcoin-htlc-pilot.md#no-quorum-refund-r
 
 #### 7.4 — Withdrawals
 
+**30 December 2026 — [Withdrawal 002](runbooks/gridcoin-htlc-pilot.md#withdrawal-002-live-settlement) passed.**
+The operator logs show 25 focused tests passing. The client Surfpool run
+passed in 354.295 seconds, including simulation, lock and refund. On the
+live test networks all three relayers inspected the same proposal. Two
+validators approved it and two Gridcoin wallets signed sequentially.
+After six claim confirmations, the owner submitted the matching preimage
+from the recovery file. The finalized swap changed from pending to settled.
+The 0.1 wGRC vault closed and supply decreased by 10,000,000 base units.
+
+All three nodes first agreed at height 3,379,427 that the 0.999 GRC input
+was unspent at 7,407 confirmations. After funding all rejected that input
+and identified the same 0.898 GRC reserve change. These checks reconcile
+the selected outpoints only. Live timeout, failover and independent
+third-party settlement tests remain outstanding.
+
 Run `node --test tests/withdrawal-history.cjs` for simulated historical
 reserve checks. Coverage includes 6,801 confirmations, checkpoint reuse,
 interruption, reorgs, pending and confirmed spends, and the unchanged
-HTLC deposit scan limit. Live reserve verification remains pending.
+HTLC deposit scan limit.
 
 Run `node --test tests/withdrawal-*.cjs` for the client and funding tests.
 The client tests use simulated wallets and RPC responses. They cover
@@ -922,30 +937,26 @@ after settlement. The test used a synthetic preimage.
 On `solchaintest1`, commit `f240ec8` passed all ten focused Node tests.
 The funding tests used simulated Gridcoin RPC responses to exercise
 sequential signing, verification of saved transaction bytes before
-broadcast, and recovery by transaction ID. Live multisig RPC compatibility,
-cross-chain settlement and recovery remain open.
+broadcast, and recovery by transaction ID. Live signing and settlement subsequently passed in Withdrawal 002.
 
 On `solchaintest1`, commit `0ced1ce` passed all seven focused Node tests
 and the offline Surfpool suite. Two quorum-approved proposals raced for
 one withdrawal. Exactly one succeeded, and the stored digest and unsigned
 transaction commitment matched the winner. The program rejected the
 competing proposal on retry and blocked an unfunded refund after T1.
-The vault retained its 100 base units. Independent coordinator failover
-and live Gridcoin signing remain open.
+The vault retained its 100 base units. Independent coordinator failover remains open.
 
 On `solchaintest1`, commit `46d7675` passed all seven focused Node tests
 and the offline Surfpool regression suite with zero failures. Simulated
 Gridcoin RPC tests covered exact change, zero change, and a two-input
 unsigned proposal that produced the same digest on reinspection. Surfpool
 covered finalized Solana escrow inspection and the unfunded refund.
-Live Gridcoin Testnet proposal verification remains open.
 
 On `solchaintest1`, commit `7a9edd6` passed all five focused Node tests
 and the offline Surfpool integration suite with time travel enabled.
 The validator read the finalized pending withdrawal, checked the amount
 and hash, and rejected the escrow after the refund finalized. The reserve
-transaction tests used simulated Gridcoin RPC responses. Live Testnet
-proposal verification remains open.
+transaction tests used simulated Gridcoin RPC responses.
 
 On `solchaintest1`, commit `a9ab2a9` built and deployed to offline
 Surfpool. With `WGRC_SURFPOOL_TIME_TRAVEL=1`, the integration suite
@@ -956,6 +967,7 @@ closes the vault, and retains the swap record to prevent hash reuse.
 
 | Status | Test | Expected result |
 | --- | --- | --- |
+| [x] | Withdrawal 002, live success path | Verified matching approvals, funded HTLC, confirmed payout, finalized settlement, closed vault and exact supply reduction. |
 | [ ] | Open a withdrawal and try funding before Solana finality or with incorrect reserve inputs, amount, fees, change, or HTLC terms. Then fund a valid request, claim on Gridcoin, and submit the published preimage from a non-operator account. | Validators reject the unfinalized or incorrect proposals. One quorum-approved HTLC funds the valid withdrawal. The user claims the expected GRC and anyone can settle once by burning the escrowed wGRC with the matching 32-byte preimage. |
 | [ ] | Have coordinators with independent databases propose different reserve inputs for the same withdrawal. Interrupt the active coordinator after signing and separately after broadcast but before recording success. | At most one funding proposal acquires quorum. Recovery finds the transaction by txid or rebroadcasts the same persisted signed bytes. Only one HTLC is funded and the escrow settles at most once. |
 | [ ] | Let an unfunded withdrawal expire. Let a funded HTLC expire unclaimed, and separately race a late claim against the Gridcoin refund. | The user recovers wGRC after `T1` less the published expiry fee when no claim occurred. An unclaimed funded HTLC refunds to the reserve after `T2`. The race is resolved from the confirmed Gridcoin spend. A confirmed claim settles the escrow, and a confirmed refund allows the escrow expiry path. No case both releases a withdrawal refund and settles the same escrow. |

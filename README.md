@@ -834,7 +834,7 @@ lifetime of the deployment. Production deployment approval belongs to Phase 8.
   - [x] Add and test shared client-side 32-byte secret generation and hashing.
   - [x] Verify Gridcoin accepts a matching 32-byte claim and rejects a matching
     31-byte preimage.
-  - [ ] Wire the shared helper into both HTLC clients and verify the matching
+  - [x] Wire the shared helper into both HTLC clients and verify the matching
     hash and exact length in both Solana HTLC instructions. Complete and
     test deposit release in Phase 7.3 and withdrawal settlement in Phase 7.4,
     as each HTLC client and instruction becomes available.
@@ -914,6 +914,14 @@ was verified at 19 confirmations. See the
 
 #### 7.4 — Deliver withdrawals (wGRC to GRC)
 
+On 30 December 2026, [Withdrawal 002](runbooks/gridcoin-htlc-pilot.md#withdrawal-002-live-settlement)
+completed the first pilot round trip. The 2-of-3 reserve spent the output
+from Deposit 001 to fund a 0.1 GRC HTLC. The claimant received 0.099 GRC
+after the claim fee. Solana Devnet recorded settlement, closed the vault
+and burned 0.1 wGRC. The reserve paid a separate 0.001 GRC funding fee.
+This verifies both directions on the test networks. Full reserve coverage
+and independent operator custody remain open.
+
 Run [historical reserve verification](runbooks/gridcoin-htlc-pilot.md#historical-reserve-verification)
 on each relayer before preflighting older multisig inputs. The verifier
 checks active blocks and pending spends independently of wallet accounting.
@@ -928,7 +936,7 @@ address, never the file.
   the owner recovered the escrow with quorum evidence of either a reserve
   refund or a conflicting spend. Both cases used simulated Gridcoin evidence.
   The [full regression suite](VALIDATION.md#74--withdrawals) passed.
-- [ ] Complete the [live withdrawal rehearsals](runbooks/gridcoin-htlc-pilot.md#withdrawal-rehearsals)
+- [ ] Complete the unfunded and funded [live refund rehearsals](runbooks/gridcoin-htlc-pilot.md#withdrawal-rehearsals)
   on Gridcoin Testnet and Solana Devnet.
 
 - [x] Verify permissionless settlement and a single burn after T1 on
@@ -943,8 +951,7 @@ The Solana escrow and unfunded refund passed on offline Surfpool at
 refund after T1, vault closure, and hash reuse protection. See the
 [withdrawal validation results](VALIDATION.md#74--withdrawals).
 Run the local integration suite with `WGRC_SURFPOOL_TIME_TRAVEL=1` on a
-fresh offline Surfpool ledger. Keep withdrawals on Surfpool until reserve
-signing, settlement and funded recovery have been verified together.
+fresh offline Surfpool ledger. Live funded recovery remains unverified.
 After T1 the owner can recover a bound withdrawal with two matching
 [recovery approvals](docs/swap-approvals.md#withdrawal-recovery-authorization).
 The pilot returns the full vault without burning tokens or charging an
@@ -956,21 +963,20 @@ the original owner and permanently records settlement. The Devnet relay
 claim preimage as 64 hex characters on stdin. The relay checks the hash.
 The operator must verify the Gridcoin claim separately.
 
-- [ ] The user escrows wGRC on Solana under a fresh hash, naming their Gridcoin
+- [x] The user escrows wGRC on Solana under a fresh hash, naming their Gridcoin
   claim public key and Solana refund deadline `T1`. See the
   [read-only validator inspection](docs/swap-approvals.md#withdrawal-inspection).
   After Solana finality,
   each validator verifies the escrow and the proposed reserve transaction,
   including inputs, amount, fees, reserve change, and HTLC output. The HTLC
   pays the user's claim key or refunds to the bridge refund key after `T2`.
-- [ ] Bind each withdrawal to one funding proposal before collecting reserve
-  signatures. Specify how competing coordinators are prevented from funding it
-  twice with different inputs, including during failover. Persist the signed
-  transaction before broadcast. Recover by txid and rebroadcast the saved
-  bytes when needed. Test competing proposals with independent databases.
-- [ ] The user's Gridcoin claim reveals the preimage. Anyone can submit it to
-  `settle_withdrawal` to burn the escrowed wGRC. Test settlement with the
-  revealed 32-byte preimage through the client and on-chain program.
+- [x] Bind the proposal before collecting reserve signatures and persist
+  the completed transaction before broadcast.
+- [ ] Test competing coordinators with independent databases, failover,
+  recovery by txid and rebroadcast of the same saved bytes.
+- [x] Submit the matching 32-byte preimage to `settle_htlc_withdrawal`
+  after the confirmed Gridcoin claim and verify the burn.
+- [ ] Repeat live with an unrelated relay extracting the published preimage.
 - [ ] At or after `T1`, refund wGRC less a small published expiry fee when
   no funding proposal was authorized, or quorum confirms that the authorized
   Gridcoin funding was refunded to the reserve or can no longer confirm.

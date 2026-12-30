@@ -180,8 +180,8 @@ The upgrade signature was
 The validator-set check verified
 `AuFLQbHhNFmgQUGsucFCxjJKCUphvg3Sjqs3YNBVSFzk`. The supply check
 reported 87,576 wGRC against a cap of 2,000,000 wGRC. The status script
-reported 0 GRC in the queried reserve. Reserve coverage and live HTLC
-funding remain open.
+reported 0 GRC in the queried reserve at that time. Later HTLC tests
+verified specific reserve outputs. Full reserve coverage remains open.
 
 ## Prepare a Gridcoin Testnet HTLC deposit
 
@@ -341,7 +341,8 @@ At 19 confirmations, the operator decoded the claim again and verified that
 output 0 paid 0.99900000 GRC to the multisig address configured as
 `gridcoin_deposit_address`. The decoded output establishes the destination
 and amount. A wallet-wide `getbalance` does not report an address-specific
-reserve balance. The current unspent status of output 0 was not checked.
+reserve balance. [Withdrawal 002](#withdrawal-002-live-settlement) later
+verified and spent output 0.
 
 ### No-quorum refund rehearsal
 
@@ -518,12 +519,12 @@ node and run twice as the same account used for proposal inspection:
 cd ~/solana-projects/wGRC-bridge
 unset GRC_BRIDGE_RPC_URL GRC_BRIDGE_RPC_USER GRC_BRIDGE_RPC_PASSWORD
 unset GRC_RPC_URL GRC_RPC_USER GRC_RPC_PASSWORD
-input=579ddc20687a02fac116484fd904a171e4f9577fcea30a14a1ce3e0eadea225e:0
+input=5cebb0e54374d2dc399a72cc59e77e2b83373af7116c89783055db071ef8371b:1
 node scripts/reserve-history.cjs "$input"
 node scripts/reserve-history.cjs "$input"
 ```
 
-Check the reported node, origin block, amount (99900000 base units) and
+Check the reported node, origin block, amount (89800000 base units) and
 unspent status. Compare at the same tip. If the tip moves, rerun the
 command. The first historical scan checks decoded inputs from the funding
 block through the snapshot tip. Each validator keeps its own trusted
@@ -537,7 +538,7 @@ check describes that node's snapshot only and does not reserve the input.
 ## Withdrawal client preflight
 
 Use a freshly built IDL. On `gridtestbridge1`, create a dedicated Testnet
-claim address with `gt getnewaddress 'wGRC-Withdrawal-Claim-001'`.
+claim address with `gt getnewaddress 'wGRC-Withdrawal-Claim-003'`.
 Back up the wallet. For this pilot the same wallet knows the reserve
 redeem script and owns the claimant key. A production claimant needs
 independent key custody. On `solchaintest1` use the owner wallet and
@@ -552,8 +553,8 @@ unset GRC_BRIDGE_RPC_URL GRC_BRIDGE_RPC_USER GRC_BRIDGE_RPC_PASSWORD
 export WGRC_MAX_FUNDING_FEE_BASE_UNITS=100000
 umask 077
 install -d -m 700 "$HOME/wgrc-recovery"
-file="$HOME/wgrc-recovery/withdrawal-001.json"
-input=579ddc20687a02fac116484fd904a171e4f9577fcea30a14a1ce3e0eadea225e:0
+file="$HOME/wgrc-recovery/withdrawal-003.json"
+input=5cebb0e54374d2dc399a72cc59e77e2b83373af7116c89783055db071ef8371b:1
 read -r -p 'Public Gridcoin claim address: ' claim
 node scripts/htlc-withdrawal.cjs prepare "$file" 0.10000000 "$claim"
 node scripts/htlc-withdrawal.cjs simulate "$file"
@@ -566,10 +567,9 @@ mode 0600. Back up the file privately. T2 is 12 hours from preparation,
 T1 is 18 hours. At least eight hours must remain before T2 at lock.
 Simulation checks only Solana. A full preflight must show both
 `simulation: passed` and `gridcoin: passed`. Expect `absent` before locking.
-The historical 0.999 GRC input is an example. The validator scan requires
+Recheck this change output before reuse. The validator scan requires
 six confirmations and uses the historical verifier for older reserve inputs.
-Preflight neither
-reserves inputs nor proves both signing wallets can sign. The example
+Preflight neither reserves inputs nor proves both signing wallets can sign. The example
 funding fee is 0.001 GRC, separate from the eventual claim fee.
 
 ### State-changing steps for a scheduled rehearsal
@@ -605,17 +605,73 @@ Verify the resulting spend and payout independently. An uncertain claim
 response may already have exposed the preimage. Inspect the spend before
 any retry. Use the existing settlement relay for the published preimage.
 
+## Withdrawal 002 live settlement
+
+On 30 December 2026 the operator completed the first live withdrawal from
+Solana Devnet to Gridcoin Testnet using the reserve credit from Deposit 001.
+Withdrawal 001 had expired before locking and its swap was absent.
+
+The Devnet program upgrade finalized at slot 538441861. The subsequent
+IDL publication failed. The clients used the local IDL. Synchronizing
+`target/idl/wgrc_bridge.json` fixed stale account definitions on relayers
+2 and 3. All three then computed the same proposal digest. Validators 1
+and 2 signed it. All three confirmed the finalized binding.
+
+| Solana Devnet evidence | Value |
+| --- | --- |
+| Swap | `Hsw1EMRzN55HE1yCUuhMgHxX2Y4qPYPS4ZvqTZBpzQc2` |
+| Vault | `AjXzyphXHc2dNXFifDuFWEpo6BEVHe8K9soxNdfAgQZT` |
+| Lock | `25PGXwSUP73PduyxTpyBja3rQcHPrxruom2LkNgG2yd6uw2kRMkvM7XXRVWf741CdofhpAxYtG99ZEo6Ee574hKy` |
+| Bound digest | `4b8aac211ade9b1f6ec4fb881eae3c518aab5e23b3661d85d70ae9b1b456334c` |
+| Binding | `4hh2fuXX9JjDxFzLgVYGXuNfbPQRcsDWz3CBgm6jZUWig8baWNZDTBzX3h1HWz2cSPbpTLBm6Zzu5XJoQ7Kqu3V2` |
+| Settlement | `3T7buNhgpoyXk71hw7usr58yzAhEbBvoU4w2G2xhsUvLQq9jtm7Jg1Mft9zqM9apCbyc8Sg1NokKozBpGn8PBjzi` |
+
+The first reserve wallet produced a partial 300-byte transaction. The
+second completed it at 372 bytes. The saved bytes passed native verification
+before broadcast. A changing tip interrupted the first claim inspection.
+A fresh read passed at 173 confirmations. The claim ran at 176 funding
+confirmations through an SSH tunnel.
+
+| Gridcoin Testnet evidence | Value |
+| --- | --- |
+| Spent reserve input | `579ddc20687a02fac116484fd904a171e4f9577fcea30a14a1ce3e0eadea225e:0` |
+| Funding transaction | `5cebb0e54374d2dc399a72cc59e77e2b83373af7116c89783055db071ef8371b` |
+| Funding block | `e0349f983defc5de7c24a8f70d5ce5207455ccff2580db5e1bba1784248bc619` |
+| Output 0, claimed | 0.100 GRC to `2NC9bnBmGbdnQu4Y5pDXL9132QtERAHSGuQ` |
+| Output 1, unspent at verification | 0.898 GRC to `2N7g6xVPeq9u9vSVotRyDmC4qgk4msq2Exm` |
+| Claim transaction | `986d96da52fa8a477bef798652caa8ff0c5bbd0687fa80b4afb518d98a6d29d1` |
+| Claim block, six confirmations | `ea56030fe17d8cef1a17460a8cc6ce332921d79271d0bdfa6184a1afe96f9d66` |
+| Claim output 0 | 0.099 GRC to `mmDG59LxUdbuhoPtsckuu55ARctPZmbkfm` |
+
+After checking the payout, the owner piped the matching preimage from
+the recovery file to the settlement client. The swap changed from
+`pending` to `settled`. The vault held 0.1 wGRC before settlement and
+the finalized account lookup returned null afterwards. Mint supply fell
+from 8,757,700,000,000 to 8,757,690,000,000 base units (87,577 to
+87,576.9 wGRC).
+
+The 0.999 GRC input reconciles to 0.898 change, 0.099 payout, 0.001
+funding fee and 0.001 claim fee. The reserve decreased by 0.101 GRC for
+a 0.1 wGRC burn. Account for the extra funding fee in reserve policy.
+Node 1 saw change at 187 confirmations and nodes 2 and 3 at 190 in the
+same funding block. All three rejected the old input. To repeat the
+negative test, expect `Output already spent or has a pending spend`:
+
+```bash
+node scripts/reserve-history.cjs 579ddc20687a02fac116484fd904a171e4f9577fcea30a14a1ce3e0eadea225e:0
+```
+
 ## Withdrawal rehearsals
 
 The [offline Surfpool run](../VALIDATION.md#74--withdrawals) at `48bed99`
-passed with synthetic Gridcoin evidence. The following live cases remain
+passed with synthetic Gridcoin evidence. Both live refund cases remain
 open. Before funding, verify the withdrawal client, Devnet program and
 validator set, current unspent reserve outputs, fee budget and multisig
 signing RPCs on the assigned Testnet nodes.
 
 | Live case | Evidence to record |
 | --- | --- |
-| Successful claim | Finalized lock, matching approvals, funding outpoint, confirmed Gridcoin claim, Solana settlement signature and one supply decrease |
+| Successful claim | [Passed on 30 December 2026](#withdrawal-002-live-settlement) |
 | No funding authorization | Absence of a funding binding, owner refund at or after T1, closed vault and unchanged supply |
 | Funded without claim | Gridcoin refund to the reserve after T2, six active-chain confirmations, two matching recovery approvals and owner recovery at or after T1 with unchanged supply |
 

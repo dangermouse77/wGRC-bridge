@@ -5,7 +5,8 @@
 ## Available Runbooks
 
 - [Gridcoin HTLC pilot](gridcoin-htlc-pilot.md), including the completed
-  [Deposit 001 settlement](gridcoin-htlc-pilot.md#deposit-001-live-pilot-status).
+  [Deposit 001 settlement](gridcoin-htlc-pilot.md#deposit-001-live-pilot-status) and
+  [Withdrawal 002 settlement](gridcoin-htlc-pilot.md#withdrawal-002-live-settlement).
 
 ### deployment
 Deploy programs

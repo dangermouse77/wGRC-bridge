@@ -179,7 +179,7 @@ The funding tests use simulated Gridcoin RPC responses. The Solana settlement
 and recovery instructions [passed on Surfpool](../VALIDATION.md#74--withdrawals)
 at `48bed99`. [Withdrawal 002](../runbooks/gridcoin-htlc-pilot.md#withdrawal-002-live-settlement)
 verified the two-wallet signing RPC, native verification, broadcast and
-settlement on the test networks. Live recovery is still pending. All three
+settlement on the test networks. Live funded recovery is still pending. All three
 relayers need matching local IDLs. Compare `sha256sum target/idl/wgrc_bridge.json`
 if decoding fails with `Account not found: withdrawalEscrow`.
 

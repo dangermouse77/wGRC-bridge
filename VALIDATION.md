@@ -882,7 +882,7 @@ The 0.1 wGRC vault closed and supply decreased by 10,000,000 base units.
 All three nodes first agreed at height 3,379,427 that the 0.999 GRC input
 was unspent at 7,407 confirmations. After funding all rejected that input
 and identified the same 0.898 GRC reserve change. These checks reconcile
-the selected outpoints only. Live timeout, failover and independent
+the selected outpoints only. Live funded timeout, failover and independent
 third-party settlement tests remain outstanding.
 
 Run `node --test tests/withdrawal-history.cjs` for simulated historical
@@ -970,7 +970,8 @@ closes the vault, and retains the swap record to prevent hash reuse.
 | [x] | Withdrawal 002, live success path | Verified matching approvals, funded HTLC, confirmed payout, finalized settlement, closed vault and exact supply reduction. |
 | [ ] | Open a withdrawal and try funding before Solana finality or with incorrect reserve inputs, amount, fees, change, or HTLC terms. Then fund a valid request, claim on Gridcoin, and submit the published preimage from a non-operator account. | Validators reject the unfinalized or incorrect proposals. One quorum-approved HTLC funds the valid withdrawal. The user claims the expected GRC and anyone can settle once by burning the escrowed wGRC with the matching 32-byte preimage. |
 | [ ] | Have coordinators with independent databases propose different reserve inputs for the same withdrawal. Interrupt the active coordinator after signing and separately after broadcast but before recording success. | At most one funding proposal acquires quorum. Recovery finds the transaction by txid or rebroadcasts the same persisted signed bytes. Only one HTLC is funded and the escrow settles at most once. |
-| [ ] | Let an unfunded withdrawal expire. Let a funded HTLC expire unclaimed, and separately race a late claim against the Gridcoin refund. | The user recovers wGRC after `T1` less the published expiry fee when no claim occurred. An unclaimed funded HTLC refunds to the reserve after `T2`. The race is resolved from the confirmed Gridcoin spend. A confirmed claim settles the escrow, and a confirmed refund allows the escrow expiry path. No case both releases a withdrawal refund and settles the same escrow. |
+| [x] | [Withdrawal 003](runbooks/gridcoin-htlc-pilot.md#withdrawal-003-unfunded-refund), unfunded expiry | After T1 the owner recovered all 10,000,000 base units. Supply remained 8,757,690,000,000 base units and the vault closed. The client rejected early and duplicate attempts. |
+| [ ] | Let a funded HTLC expire unclaimed, and separately race a late claim against the Gridcoin refund. | The user recovers wGRC after `T1` less the published expiry fee when no claim occurred. An unclaimed funded HTLC refunds to the reserve after `T2`. The race is resolved from the confirmed Gridcoin spend. A confirmed claim settles the escrow, and a confirmed refund allows the escrow expiry path. No case both releases a withdrawal refund and settles the same escrow. |
 
 #### 7.5 — Operator fees
 

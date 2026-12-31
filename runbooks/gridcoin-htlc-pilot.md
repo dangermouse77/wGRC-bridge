@@ -538,7 +538,7 @@ check describes that node's snapshot only and does not reserve the input.
 ## Withdrawal client preflight
 
 Use a freshly built IDL. On `gridtestbridge1`, create a dedicated Testnet
-claim address with `gt getnewaddress 'wGRC-Withdrawal-Claim-003'`.
+claim address with `gt getnewaddress 'wGRC-Withdrawal-Claim-004'`.
 Back up the wallet. For this pilot the same wallet knows the reserve
 redeem script and owns the claimant key. A production claimant needs
 independent key custody. On `solchaintest1` use the owner wallet and
@@ -553,7 +553,7 @@ unset GRC_BRIDGE_RPC_URL GRC_BRIDGE_RPC_USER GRC_BRIDGE_RPC_PASSWORD
 export WGRC_MAX_FUNDING_FEE_BASE_UNITS=100000
 umask 077
 install -d -m 700 "$HOME/wgrc-recovery"
-file="$HOME/wgrc-recovery/withdrawal-003.json"
+file="$HOME/wgrc-recovery/withdrawal-004.json"
 input=5cebb0e54374d2dc399a72cc59e77e2b83373af7116c89783055db071ef8371b:1
 read -r -p 'Public Gridcoin claim address: ' claim
 node scripts/htlc-withdrawal.cjs prepare "$file" 0.10000000 "$claim"
@@ -661,10 +661,37 @@ negative test, expect `Output already spent or has a pending spend`:
 node scripts/reserve-history.cjs 579ddc20687a02fac116484fd904a171e4f9577fcea30a14a1ce3e0eadea225e:0
 ```
 
+## Withdrawal 003 unfunded refund
+
+On 30 December 2026 the owner locked 0.1 wGRC on Devnet. The relayers
+withheld funding authorization. The owner balance fell from 668.9 to
+668.8 wGRC and the vault held 0.1 wGRC. An early refund attempt failed
+in the client. The escrow remained pending with a null funding digest.
+
+| Evidence | Value |
+| --- | --- |
+| Swap | `34QEBpfsd9V6KKKVg4TkwnGsT6p7FMVnBwrAPSDMqfA9` |
+| Vault | `3NT8CJvWjmTLVA3Rd6z57C6q4B5BGjf5WN5m3z1gzGdu` |
+| Lock | `46JFbwYA7bd8NQiuWHekxwz3AMtBBuVFwVjjZk3ineVZDXZzhRCjMgD3VuCcpZobu82TYAoSxUnYh9qjhcFdZZyP` |
+| Refund | `4iweZZrtZkLM3j9WMkSa1sjCsp3noaN4aXBaug8DATam8sTSVisCG2QR32C23WrxFmnXHSYbt9218TAA4xjtAR7y` |
+| T1 | 31 December 2026, 09:50:42 CET (Unix `1798707042`) |
+
+At 10:00:27 CET the timing check showed 585 seconds past T1. The
+withdrawal was still pending and unbound. The owner submitted the refund
+and the finalized record showed `refunded`. The vault closed, the owner
+balance returned to 668.9 wGRC and supply stayed at 87,576.9 wGRC.
+The pilot charged no expiry fee. A second client attempt returned
+`No pending withdrawal`. Neither rejection required a Devnet transaction.
+
+All three nodes reported Withdrawal 002 change output
+`5cebb0e54374d2dc399a72cc59e77e2b83373af7116c89783055db071ef8371b:1`
+unspent at 198 confirmations before the test and at 930, 930, 931
+confirmations respectively afterwards. The output remained 0.898 GRC.
+
 ## Withdrawal rehearsals
 
 The [offline Surfpool run](../VALIDATION.md#74--withdrawals) at `48bed99`
-passed with synthetic Gridcoin evidence. Both live refund cases remain
+passed with synthetic Gridcoin evidence. The live funded refund remains
 open. Before funding, verify the withdrawal client, Devnet program and
 validator set, current unspent reserve outputs, fee budget and multisig
 signing RPCs on the assigned Testnet nodes.
@@ -672,7 +699,7 @@ signing RPCs on the assigned Testnet nodes.
 | Live case | Evidence to record |
 | --- | --- |
 | Successful claim | [Passed on 30 December 2026](#withdrawal-002-live-settlement) |
-| No funding authorization | Absence of a funding binding, owner refund at or after T1, closed vault and unchanged supply |
+| No funding authorization | [Passed on 31 December 2026](#withdrawal-003-unfunded-refund) |
 | Funded without claim | Gridcoin refund to the reserve after T2, six active-chain confirmations, two matching recovery approvals and owner recovery at or after T1 with unchanged supply |
 
 If an authorized transaction has an unknown outcome, keep the escrow locked.

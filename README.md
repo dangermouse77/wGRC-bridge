@@ -936,7 +936,10 @@ address, never the file.
   the owner recovered the escrow with quorum evidence of either a reserve
   refund or a conflicting spend. Both cases used simulated Gridcoin evidence.
   The [full regression suite](VALIDATION.md#74--withdrawals) passed.
-- [ ] Complete the unfunded and funded [live refund rehearsals](runbooks/gridcoin-htlc-pilot.md#withdrawal-rehearsals)
+- [x] [Withdrawal 003](runbooks/gridcoin-htlc-pilot.md#withdrawal-003-unfunded-refund) returned
+  0.1 wGRC to the owner after T1 on 31 December 2026. The vault closed,
+  mint supply stayed constant and the reserve output remained unspent.
+- [ ] Complete the [live funded refund rehearsal](runbooks/gridcoin-htlc-pilot.md#withdrawal-rehearsals)
   on Gridcoin Testnet and Solana Devnet.
 
 - [x] Verify permissionless settlement and a single burn after T1 on

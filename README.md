@@ -939,8 +939,10 @@ address, never the file.
 - [x] [Withdrawal 003](runbooks/gridcoin-htlc-pilot.md#withdrawal-003-unfunded-refund) returned
   0.1 wGRC to the owner after T1 on 31 December 2026. The vault closed,
   mint supply stayed constant and the reserve output remained unspent.
-- [ ] Complete the [live funded refund rehearsal](runbooks/gridcoin-htlc-pilot.md#withdrawal-rehearsals)
-  on Gridcoin Testnet and Solana Devnet.
+- [x] [Withdrawal 004](runbooks/gridcoin-htlc-pilot.md#withdrawal-004-funded-refund) passed on 1 January 2027.
+  The unclaimed HTLC returned 0.099 GRC to the reserve. Two validators
+  approved recovery of all 0.1 wGRC without a burn. All three nodes
+  verified 0.896 GRC across the change and refund outputs.
 
 - [x] Verify permissionless settlement and a single burn after T1 on
   [offline Surfpool](VALIDATION.md#74--withdrawals).
@@ -954,7 +956,7 @@ The Solana escrow and unfunded refund passed on offline Surfpool at
 refund after T1, vault closure, and hash reuse protection. See the
 [withdrawal validation results](VALIDATION.md#74--withdrawals).
 Run the local integration suite with `WGRC_SURFPOOL_TIME_TRAVEL=1` on a
-fresh offline Surfpool ledger. Live funded recovery remains unverified.
+fresh offline Surfpool ledger.
 After T1 the owner can recover a bound withdrawal with two matching
 [recovery approvals](docs/swap-approvals.md#withdrawal-recovery-authorization).
 The pilot returns the full vault without burning tokens or charging an

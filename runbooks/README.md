@@ -6,8 +6,9 @@
 
 - [Gridcoin HTLC pilot](gridcoin-htlc-pilot.md), including the completed
   [Deposit 001 settlement](gridcoin-htlc-pilot.md#deposit-001-live-pilot-status),
-  [Withdrawal 002 settlement](gridcoin-htlc-pilot.md#withdrawal-002-live-settlement) and
-  [Withdrawal 003 refund](gridcoin-htlc-pilot.md#withdrawal-003-unfunded-refund).
+  [Withdrawal 002 settlement](gridcoin-htlc-pilot.md#withdrawal-002-live-settlement),
+  [Withdrawal 003 unfunded refund](gridcoin-htlc-pilot.md#withdrawal-003-unfunded-refund) and
+  [Withdrawal 004 funded refund](gridcoin-htlc-pilot.md#withdrawal-004-funded-refund).
 
 ### deployment
 Deploy programs

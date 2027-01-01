@@ -519,7 +519,7 @@ node and run twice as the same account used for proposal inspection:
 cd ~/solana-projects/wGRC-bridge
 unset GRC_BRIDGE_RPC_URL GRC_BRIDGE_RPC_USER GRC_BRIDGE_RPC_PASSWORD
 unset GRC_RPC_URL GRC_RPC_USER GRC_RPC_PASSWORD
-input=5cebb0e54374d2dc399a72cc59e77e2b83373af7116c89783055db071ef8371b:1
+input=9520333d8bbbcaf6c2067720ff7cc12cfb3a05cbd17b9d82d5f8e14a5b20b427:1
 node scripts/reserve-history.cjs "$input"
 node scripts/reserve-history.cjs "$input"
 ```
@@ -538,7 +538,7 @@ check describes that node's snapshot only and does not reserve the input.
 ## Withdrawal client preflight
 
 Use a freshly built IDL. On `gridtestbridge1`, create a dedicated Testnet
-claim address with `gt getnewaddress 'wGRC-Withdrawal-Claim-004'`.
+claim address with `gt getnewaddress 'wGRC-Withdrawal-Claim-005'`.
 Back up the wallet. For this pilot the same wallet knows the reserve
 redeem script and owns the claimant key. A production claimant needs
 independent key custody. On `solchaintest1` use the owner wallet and
@@ -553,7 +553,7 @@ unset GRC_BRIDGE_RPC_URL GRC_BRIDGE_RPC_USER GRC_BRIDGE_RPC_PASSWORD
 export WGRC_MAX_FUNDING_FEE_BASE_UNITS=100000
 umask 077
 install -d -m 700 "$HOME/wgrc-recovery"
-file="$HOME/wgrc-recovery/withdrawal-004.json"
+file="$HOME/wgrc-recovery/withdrawal-005.json"
 input=5cebb0e54374d2dc399a72cc59e77e2b83373af7116c89783055db071ef8371b:1
 read -r -p 'Public Gridcoin claim address: ' claim
 node scripts/htlc-withdrawal.cjs prepare "$file" 0.10000000 "$claim"
@@ -562,6 +562,7 @@ node scripts/htlc-withdrawal.cjs preflight "$file" 100000 "$input"
 node scripts/htlc-withdrawal.cjs status "$file"
 ```
 
+This example uses Withdrawal 004 change. Verify it is still unspent before use.
 Only prepare once. It writes the preimage with exclusive creation and
 mode 0600. Back up the file privately. T2 is 12 hours from preparation,
 T1 is 18 hours. At least eight hours must remain before T2 at lock.
@@ -688,11 +689,59 @@ All three nodes reported Withdrawal 002 change output
 unspent at 198 confirmations before the test and at 930, 930, 931
 confirmations respectively afterwards. The output remained 0.898 GRC.
 
+## Withdrawal 004 funded refund
+
+On 31 December 2026 the owner locked 0.1 wGRC on Devnet. Two reserve
+wallets signed the authorized transaction spending Withdrawal 002 change.
+The client verified the HTLC at 14 confirmations. The owner withheld the
+preimage. On 1 January 2027 the Testnet wallet refunded the HTLC to the
+multisig reserve after T2. The owner submitted two matching recovery
+approvals after T1 and the swap reached `refunded`.
+
+| Evidence | Identifier |
+| --- | --- |
+| Swap | `4aQcmiTB54pc8gAax2Ps7KNJLBfAsdWUZNcY4TSw1F9B` |
+| Devnet lock | `2HMT9xTwYvRZZgbDryGDdZsEBLnUvw7wsoXVAELuZgUjX4dD4cSK6gfg2sMgCfDz8S5ZC4nW82Qo3FTn4SfDvnAe` |
+| Funding authorization | `5WGvwDSZqL2FNPtrTZegVJLWkpXx3U5NHzsxWQzSWeJ6KfUXC4qdYD9dmR3ghxoQxn6AtcJJU9uih8H15j8Rzx19` |
+| Funding digest | `0821de4195eccace3776bfee2c194ed975b5a69b38adb66958d05edfa2a8840a` |
+| Testnet funding | `9520333d8bbbcaf6c2067720ff7cc12cfb3a05cbd17b9d82d5f8e14a5b20b427` |
+| Testnet refund | `9c8e2883f3612b685bccd7e132eb2fbf60f102b0b66fab8a01b6cccdcbfcf1d9` |
+| Recovery digest | `f5c2f33fd7212b3027764705b1ae8350310dca6654cdbcad42b3c576e32b2b15` |
+| Devnet recovery | `tSMCHp9rhwK7roA8hC4GkfFVTvK3SbjyiDZb4seTg9tJo4ejCHvzVGk6UBx3w58hUXgo7hLBh8obq59YeDdxq1i` |
+| Closed vault | `BMLJJkxPqYLwrm68tY1ipjg1kjASmw7Eug47AND4XF34` |
+
+The owner balance returned to 668.9 wGRC. Supply remained 87,576.9 wGRC
+with zero pending withdrawals, zero expiry fee and no additional burn.
+The vault lookup returned `AccountNotFound` as expected after closure.
+
+### Reserve reconciliation
+
+Funding output 0 was the spent HTLC. Checking it as reserve change correctly
+returned `Reserve output mismatch`. Use the two reserve outpoints below on
+each relayer with its assigned Testnet RPC. Confirmation counts are snapshots.
+
+```bash
+node scripts/reserve-history.cjs 9520333d8bbbcaf6c2067720ff7cc12cfb3a05cbd17b9d82d5f8e14a5b20b427:1
+node scripts/reserve-history.cjs 9c8e2883f3612b685bccd7e132eb2fbf60f102b0b66fab8a01b6cccdcbfcf1d9:0
+```
+
+| Node | Change confirmations | Refund confirmations | Unspent total |
+| --- | ---: | ---: | ---: |
+| gridtestbridge1 | 955 | 28 | 0.896 GRC |
+| gridtestbridge2 | 957 | 30 | 0.896 GRC |
+| gridtestbridge3 | 960 | 33 | 0.896 GRC |
+
+Each node saw both outputs unspent at the same tip within its final pair of
+checks. The original 0.898 GRC covered 0.797 change, 0.099 returned to
+`2N7g6xVPeq9u9vSVotRyDmC4qgk4msq2Exm` and two 0.001 GRC fees.
+The wallet-based status report showed zero because its `listunspent` view
+omitted the multisig outputs. These checks cover only the selected outputs.
+The pilot remains undercollateralized.
+
 ## Withdrawal rehearsals
 
 The [offline Surfpool run](../VALIDATION.md#74--withdrawals) at `48bed99`
-passed with synthetic Gridcoin evidence. The live funded refund remains
-open. Before funding, verify the withdrawal client, Devnet program and
+passed with synthetic Gridcoin evidence. Before funding, verify the withdrawal client, Devnet program and
 validator set, current unspent reserve outputs, fee budget and multisig
 signing RPCs on the assigned Testnet nodes.
 
@@ -700,7 +749,7 @@ signing RPCs on the assigned Testnet nodes.
 | --- | --- |
 | Successful claim | [Passed on 30 December 2026](#withdrawal-002-live-settlement) |
 | No funding authorization | [Passed on 31 December 2026](#withdrawal-003-unfunded-refund) |
-| Funded without claim | Gridcoin refund to the reserve after T2, six active-chain confirmations, two matching recovery approvals and owner recovery at or after T1 with unchanged supply |
+| Funded without claim | [Passed on 1 January 2027](#withdrawal-004-funded-refund) |
 
 If an authorized transaction has an unknown outcome, keep the escrow locked.
 Record the confirmed spend before choosing settlement or recovery. The pilot

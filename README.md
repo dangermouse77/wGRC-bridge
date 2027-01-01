@@ -988,7 +988,38 @@ The operator must verify the Gridcoin claim separately.
   Specify fee accounting and test a late Gridcoin claim racing the refund,
   including settlement after `T1`. See the [withdrawal expiry rules](docs/swap-timing.md#withdrawal-expiry).
 
-#### 7.5 — Collect and distribute operator fees
+#### 7.5 — Decentralized validator coordination
+
+**Proposed.** Replace the pilot's manual JSON transfers with public Solana
+accounts and native Gridcoin transactions. Each operator uses its own
+database, keys, Gridcoin node and Solana RPC. Validators must be able to
+complete swaps without knowing one another's IP addresses or sharing a
+server, filesystem, database or wallet RPC. Local files may still support
+auditing and recovery.
+
+- [ ] **7.5.1** Define the [coordination protocol and account layouts](DESIGN-MULTI-OPERATOR.md#decentralized-validator-coordination).
+  Specify identities, size limits, rent, expiry, cleanup and replay protection.
+- [ ] **7.5.2** Publish unsigned withdrawal funding proposals on Solana.
+  Make the exact transaction bytes available for independent inspection.
+- [ ] **7.5.3** Collect asynchronous approvals from two distinct configured
+  validators. Bind one proposal per swap and reserve its inputs atomically.
+- [ ] **7.5.4** Publish and verify Gridcoin multisig signing contributions
+  only after the funding authorization is finalized.
+- [ ] **7.5.5** Let any validator assemble, verify, broadcast and track funding.
+  Recover from an interrupted broadcast without creating a second payment.
+- [ ] **7.5.6** Publish withdrawal recovery evidence and collect separate
+  quorum approvals for a confirmed refund or conflicting reserve spend.
+- [ ] **7.5.7** Publish deposit proposals and collect approvals for escrow
+  minting. Keep the user's preimage private until intentional release.
+- [ ] **7.5.8** Run autonomous validator workers that observe both chains,
+  resume pending work and reconcile local state after restarts.
+- [ ] **7.5.9** Test one validator offline, coordinator failure, stale chain
+  views, competing proposals and recovery from an empty local database.
+- [ ] **7.5.10** Repeat live deposits and withdrawals on Testnet and Devnet
+  with direct operator communication blocked, first with three validators
+  and then with each possible pair. Record the [acceptance results](VALIDATION.md#75--decentralized-validator-coordination).
+
+#### 7.6 — Collect and distribute operator fees
 
 The initial operator fee is **0.5% (50 basis points) per completed swap**
 in either direction.
@@ -1030,7 +1061,7 @@ in either direction.
   from wGRC backing. Verify payout destinations and amounts using the
   recorded fee-period snapshot and make retry and recovery idempotent.
 
-#### 7.6 — Bound exposure and verify pilot readiness
+#### 7.7 — Bound exposure and verify pilot readiness
 
 - [ ] Let one validator pause new exposure and require quorum to resume.
   Keep time-critical claims, burns, and refunds available. Test deposit size,

@@ -1,5 +1,14 @@
 # HTLC swap approvals v1
 
+The commands below describe the current file-based pilot.
+[Phase 7.5](../README.md#75--decentralized-validator-coordination) proposes
+publishing the public proposal, votes and reserve signing contributions in
+[Solana accounts](../DESIGN-MULTI-OPERATOR.md#decentralized-validator-coordination).
+Keep the approval payloads distinct from the transport encoding. Any change
+to signed bytes requires an explicit version and new compatibility tests.
+Solana attester votes and Gridcoin reserve signatures enforce separate
+quorums. Neither substitutes for the other.
+
 Validators sign the 32 raw bytes of `SHA256(payload)` with their configured
 Solana Ed25519 attester keys. Encode the fields below in order, with no padding,
 length prefixes, or trailing bytes. Integer fields are little-endian. Signed

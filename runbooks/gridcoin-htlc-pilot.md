@@ -756,6 +756,31 @@ Record the confirmed spend before choosing settlement or recovery. The pilot
 charges zero expiry fee. Keep private keys and unpublished preimages out of
 the record.
 
+## Isolated validator rehearsal
+
+Planned for [Phase 7.5](../README.md#75--decentralized-validator-coordination)
+after the coordination accounts and workers are implemented. The existing
+manual JSON handoffs do not pass this test.
+
+1. Give each operator a separate database, keys, private Gridcoin wallet RPC
+   and Solana RPC access. Block direct traffic between operator environments.
+   Preserve each node's access to its own services and the public networks.
+   Exclude SCP, shared storage, shared databases and central message relays.
+2. Run with validators 1, 2 and 3 online. Repeat with only 1 and 2, 1 and 3,
+   then 2 and 3. Use fresh swaps and independently verified unspent inputs
+   for each run. Start each pair without preloaded approvals from the third.
+3. Repeat deposit release and expiry, withdrawal settlement, unfunded refund
+   and funded recovery. Let workers discover proposals and votes from Solana
+   and spends from Gridcoin. Never move a user's recovery file between nodes.
+4. Interrupt the proposer after binding and the broadcaster after submission.
+   Restore one worker with its own keys and an empty local database. Test
+   quorum loss separately. Preserve time-critical exits during interruptions.
+5. Record the connectivity restrictions, active pair, program and validator
+   version, proposal digests, signatures, txids, outpoints, confirmation depths
+   and terminal balances. Compare supply and reserve changes at named tips.
+   Mark any manual coordination or duplicate economic effect as a failure.
+   Record results in the [validation matrix](../VALIDATION.md#75--decentralized-validator-coordination).
+
 ## Pilot validation record
 
 - [x] Three-operator unfunded redeem-script comparison. The operator reported

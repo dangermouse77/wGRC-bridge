@@ -9,6 +9,7 @@
   [Withdrawal 002 settlement](gridcoin-htlc-pilot.md#withdrawal-002-live-settlement),
   [Withdrawal 003 unfunded refund](gridcoin-htlc-pilot.md#withdrawal-003-unfunded-refund) and
   [Withdrawal 004 funded refund](gridcoin-htlc-pilot.md#withdrawal-004-funded-refund).
+  Phase 7.5 adds a planned [isolated validator rehearsal](gridcoin-htlc-pilot.md#isolated-validator-rehearsal).
 
 ### deployment
 Deploy programs

@@ -981,7 +981,25 @@ closes the vault, and retains the swap record to prevent hash reuse.
 | [x] | [Withdrawal 004](runbooks/gridcoin-htlc-pilot.md#withdrawal-004-funded-refund), funded without claim | The reserve received the refund after T2. Quorum recovery returned the entire vault after T1 with zero expiry fee. |
 | [ ] | Race a late claim against the Gridcoin refund. | The race is resolved from the confirmed Gridcoin spend. A confirmed claim settles the escrow, and a confirmed refund allows the escrow expiry path. No case both releases a withdrawal refund and settles the same escrow. |
 
-#### 7.5 — Operator fees
+#### 7.5 — Decentralized validator coordination
+
+These are planned tests for the [coordination protocol](DESIGN-MULTI-OPERATOR.md#decentralized-validator-coordination).
+The manual pilot results above establish the individual swap paths only.
+
+| Status | Test | Expected result |
+| --- | --- | --- |
+| [ ] | 7.5.1 Check PDA derivation, binary fixtures, replay across deployments, networks, actions and validator versions, rent and cleanup. | Implementations agree on bytes and identities. Foreign approvals fail. Cleanup preserves active evidence and terminal replay protection. |
+| [ ] | 7.5.2 Publish single and multi-input proposals. Omit, reorder, alter and duplicate chunks. Exceed upload limits. | A fresh validator reconstructs the exact sealed bytes. Incomplete or corrupt data cannot reach approval. Abandoned drafts have bounded cost. |
+| [ ] | 7.5.3 Deliver votes asynchronously. Split votes, retry, race two proposals for one swap and two swaps for one input. | Two distinct matching votes bind exactly once. Duplicate, stale and foreign votes add no weight. An input cannot be bound twice. |
+| [ ] | 7.5.4 Try signing before finality, altering outputs, publishing malformed signatures and repeating a signer. | Honest wallets sign only finalized terms. Two valid reserve signers can finish despite a bad contribution. |
+| [ ] | 7.5.5 Interrupt assembly and broadcast, lose the RPC response and delay publication of a complete transaction. | Another worker checks Gridcoin for the actual spend and retries safely. Expiry alone never releases a signed input. Only one payment confirms. |
+| [ ] | 7.5.6 Exercise confirmed refund and conflicting spend evidence. Try missing evidence, a confirmed claim, early recovery and funding votes reused as recovery votes. | Only valid reserve evidence and a fresh recovery quorum permit return at or after T1. Settlement and recovery are mutually exclusive. |
+| [ ] | 7.5.7 Publish deposit proposals with incorrect recipients, amounts, stale outputs and duplicate outpoints. Then exercise release and expiry. | Only verified terms mint once into escrow. Public coordination records contain no unpublished preimage or private recovery data. |
+| [ ] | 7.5.8 Restart workers from checkpoints and replay events. | Workers rediscover pending actions and reconcile both chains without duplicate signatures, mints, payouts or refunds. |
+| [ ] | 7.5.9 Stop the active coordinator, rebuild a worker with an empty database and its own keys, simulate stale tips and lose quorum. | Two healthy validators continue from public evidence. One cannot authorize new exposure. A returning worker catches up without a peer database. |
+| [ ] | 7.5.10 Run the [isolated live rehearsal](runbooks/gridcoin-htlc-pilot.md#isolated-validator-rehearsal) with three nodes and each two-node pair. | Deposits, withdrawals and recovery complete without manual transfers. All operators reconcile terminal states, supply and reserve outpoints. |
+
+#### 7.6 — Operator fees
 
 | Status | Test | Expected result |
 | --- | --- | --- |
@@ -990,7 +1008,7 @@ closes the vault, and retains the swap record to prevent hash reuse.
 | [ ] | Split fees with all three eligible, with one eligible standby, and across suspension and reinstatement. Simulate a brief outage and sustained downtime beyond the recorded grace period. Include fees that do not divide evenly in base units. | Eligible operators share fees regardless of who signed. Brief downtime preserves eligibility. Quorum-approved changes apply at period boundaries and preserve accrued fees. Integer rounding is deterministic and reconciles to the earned total. |
 | [ ] | Batch outstanding fees, try a payout to an incorrect destination or above realized surplus, and retry a valid payout after losing the broadcast response. | Quorum pays only the recorded destinations and amounts from realized surplus. Recovery produces one payout per batch. Outstanding fee liabilities reconcile separately from wGRC backing. |
 
-#### 7.6 — Exposure, recovery, and cutover
+#### 7.7 — Exposure, recovery, and cutover
 
 | Status | Test | Expected result |
 | --- | --- | --- |

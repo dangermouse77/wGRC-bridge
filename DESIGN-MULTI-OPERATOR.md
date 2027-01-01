@@ -11,6 +11,75 @@ What cannot be removed. Gridcoin cannot read Solana, and a Solana program cannot
 - **Program:** the mint authority stays the program's PDA, as you have it. Minting requires m attester signatures checked by the program, in place of the single mint_operator.
 - **Working keys:** one bridge claim key and one bridge refund key, held by every validator. They can move only the coins of swaps in flight, never the reserve.
 
+## Decentralized validator coordination
+
+[Phase 7.5](README.md#75--decentralized-validator-coordination) is a proposal.
+Solana carries public requests, approvals and signing contributions. Gridcoin
+enforces reserve spending and records funding, claims and refunds. Each operator
+checks both chains independently. A Solana record of a Gridcoin txid is a
+lookup hint until the operator verifies the actual spend on its own node.
+
+### Proposed Solana accounts
+
+Use program-derived addresses (PDAs) with distinct account types. Scope every
+action to the deployment, networks, swap, operation and validator-set version.
+Pin the proposal digest for votes and signing contributions. Define canonical
+binary encodings and test vectors before implementing the instructions.
+
+| Account | Identity and contents |
+| --- | --- |
+| `DepositProposal` | Deposit outpoint and proposal digest. Include public HTLC terms, recipient and ownership proof. |
+| `WithdrawalProposal` | Swap and proposal digest. Include proposer, exact unsigned bytes, fee, HTLC index, commitment and deadlines. |
+| `ProposalApproval` | Swap, action, version and validator. Record the approved digest and verify the configured signer. |
+| `ReserveInput` | Gridcoin network and outpoint. Track the binding that has exclusive permission to spend it across concurrent swaps. |
+| `ReserveSignature` | Bound proposal, reserve signer and input or signing round. Store the contribution and its relationship to the authorized bytes. |
+| `RecoveryProposal` | Swap and evidence digest. Include the original binding, evidence kind and relevant funding and spend txids. |
+| `RecoveryApproval` | Swap, version and validator. Record the approved recovery digest separately from funding votes. |
+
+The existing funding commitment alone cannot supply the unsigned bytes to a
+new validator. For proposals too large for one transaction, use bounded,
+numbered chunks. Seal only complete payloads with the declared length and
+digest. Reject changes after sealing. Specify who funds rent, limit incomplete
+uploads per proposer and allow cleanup of abandoned drafts. Retain the data
+needed to recover active swaps and preserve terminal replay protection.
+
+### From proposal to confirmed spend
+
+1. Any eligible validator can propose funding for a finalized lock. Each
+   validator verifies the escrow, unspent inputs, HTLC, change, fees and
+   deadlines using its own nodes. Count each configured validator once.
+   Define how a split vote can move to a fresh round before binding without
+   carrying votes forward. Two matching votes must atomically bind one
+   proposal and exclude competing uses of its inputs.
+2. After finality, each reserve wallet rechecks the binding before signing.
+   Prefer independently verifiable per-input signatures. For the pilot's
+   sequential wallet RPC, a partial transaction can carry the earlier
+   signatures. Verify the exact unsigned bytes, signer and signatures before
+   adding another. An invalid contribution must leave another pair free to
+   finish. Test transaction size limits for both proposals and contributions.
+3. Anyone who obtains sufficient signatures can broadcast. Treat the funding
+   as potentially live from that point. Define a deterministic assembly rule,
+   persist the completed bytes, and check the txid and input spends before
+   retrying. A replacement worker must recognize a valid spend even if a
+   different signing pair produced it. Never authorize replacement funding
+   merely because a coordinator went offline or a deadline passed.
+4. Follow the confirmed spend. A claim permits settlement using the public
+   preimage. A reserve refund or a qualifying conflicting spend requires
+   fresh [recovery approvals](docs/swap-approvals.md#withdrawal-recovery-authorization)
+   and the T1 check. Expiring a Solana record cannot revoke Gridcoin signatures.
+   Keep unresolved inputs reserved until the spend is reconciled.
+5. For deposits, clients publish only the public proposal. Validators verify
+   the exact confirmed unspent output and terms before approving the mint.
+   Any relay can submit the quorum result once. The user controls release.
+
+Workers use finalized Solana accounts and Gridcoin history to rebuild pending
+work, with local PostgreSQL checkpoints for efficiency. Recheck finality,
+reorgs, deadlines and prior actions before retrying. Keep signing keys,
+credentials, private recovery files and unrevealed preimages off-chain.
+Operators never need to expose wallet RPC to peers. Blocking peer access
+tests communication independence. Separate administrative custody still
+requires independent operators.
+
 ## Deposit (GRC to wGRC)
 
 1. The client generates 32 random bytes for s and computes H = SHA256(s) over exactly those bytes. The user funds a Gridcoin HTLC: receiver the bridge claim key, sender the user's own key, hash H, timeout T1.

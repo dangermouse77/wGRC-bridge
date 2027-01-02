@@ -95,6 +95,29 @@ test("chunk boundaries, canonical order, missing, duplicate and corrupt data", (
   assert.throws(() => assemble(swap, 4097, key, []));
 });
 
+test("proposal publication uses confirmed blockhashes while awaiting finality", async () => {
+  const { publish } = require("../scripts/withdrawal-public.cjs");
+  const raw = Buffer.from([1, 2, 3]);
+  const message = withdrawalPayload(terms, swap.toBuffer(), terms.scriptHash, { index: 0, commitment: hash(raw) });
+  const signer = { publicKey: new PublicKey(key) };
+  const stop = new Error("stop before submission");
+  const builder = {
+    accountsStrict() { return this; },
+    signers() { return this; },
+    rpc(options) {
+      assert.equal(options.preflightCommitment, "confirmed");
+      assert.equal(options.commitment, "finalized");
+      throw stop;
+    },
+  };
+  const client = {
+    programId: program,
+    provider: { wallet: signer, connection: { getMultipleAccountsInfo: async () => [null] } },
+    methods: { beginWithdrawalProposal: () => builder },
+  };
+  await assert.rejects(publish(client, signer, message, raw), error => error === stop);
+});
+
 test("public reader checks ownership, sealing, exact bytes and the funding digest", async () => {
   const { download } = require("../scripts/withdrawal-public.cjs");
   const raw = Buffer.alloc(513, 7);

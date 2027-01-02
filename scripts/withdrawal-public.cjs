@@ -61,7 +61,9 @@ async function publish(program, signer, message, raw, commitment = "finalized") 
   const payer = program.provider.wallet.publicKey;
   const systemProgram = SystemProgram.programId;
   const common = { proposer, bridge, validatorSet, swap, funding, proposal };
-  const send = builder => builder.signers([signer]).rpc({ commitment });
+  // Anchor replaces provider options when rpc receives an options object.
+  // Fetch and simulate with a recent confirmed blockhash even when waiting for finality.
+  const send = builder => builder.signers([signer]).rpc({ commitment, preflightCommitment: "confirmed" });
   const [existing] = await read(program, "withdrawalProposal", [proposal], commitment);
   if (!existing) {
     await send(program.methods.beginWithdrawalProposal([...digest], [...message.subarray(376, 408)],
@@ -95,11 +97,11 @@ async function discard(program, signer, proposal, commitment = "finalized") {
   for (const [index, chunk] of parts(proposal, draft.length).entries()) {
     if (draft.received & (1 << index)) {
       await program.methods.discardWithdrawalChunk().accountsStrict({ ...common, chunk })
-        .signers([signer]).rpc({ commitment });
+        .signers([signer]).rpc({ commitment, preflightCommitment: "confirmed" });
     }
   }
   return program.methods.discardWithdrawalDraft().accountsStrict({ ...common, slot })
-    .signers([signer]).rpc({ commitment });
+    .signers([signer]).rpc({ commitment, preflightCommitment: "confirmed" });
 }
 
 async function main() {

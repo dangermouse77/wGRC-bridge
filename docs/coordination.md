@@ -1,8 +1,51 @@
 # Validator coordination v1
 
-Phase 7.5.1 defines the Testnet and Devnet contract between future writers
-and readers. The current pilot still uses files. Account creation and sealing
-start in 7.5.2. Votes, input reservation and signing follow in 7.5.3–4.
+Phase 7.5.1 defines the Testnet and Devnet layouts. Phase 7.5.2 adds public
+withdrawal proposal uploads. Votes, input reservation and signing follow in
+7.5.3–4. The existing binding path still accepts local proposals.
+
+## Public withdrawal proposals
+
+Run the [Surfpool rehearsal](../runbooks/gridcoin-htlc-pilot.md#public-proposal-rehearsal)
+before upgrading Devnet. The following CLI commands target Devnet after
+deployment. Each operator uses its assigned Gridcoin Testnet RPC and sets
+`WGRC_MAX_FUNDING_FEE_BASE_UNITS`. The publishing validator sets
+`WGRC_ATTESTER_KEYPAIR` and uses `ANCHOR_WALLET` for transaction fees and rent.
+
+After the finalized lock, the proposer creates the normal local proposal
+using [withdrawal-propose](swap-approvals.md#unsigned-withdrawal-proposals).
+
+```bash
+node scripts/withdrawal-public.cjs publish proposal.json
+```
+
+Publication repeats inspection and checks signed size conservatively
+(260 extra bytes per reserve input). The program reconstructs action 2 from
+the escrow and commitments. The proposer signs begin, writes and seal.
+The client skips persisted chunks on retry with the same file and keys.
+The seal instruction reads all chunk accounts in index order and verifies
+the commitment. Each validator has one slot per swap. The slot stays
+occupied after sealing. A different validator can publish another candidate.
+
+On a second validator set SWAP from the finalized withdrawal. List reads
+the three deterministic slots, including drafts. Set PROPOSAL_PDA to a
+listed address. Fetch requires a sealed proposal and rechecks its complete
+payload against the local Gridcoin node and finalized Solana escrow.
+
+```bash
+node scripts/withdrawal-public.cjs list "$SWAP"
+node scripts/withdrawal-public.cjs fetch "$SWAP" "$PROPOSAL_PDA" received.json
+node scripts/withdrawal-inspect.cjs received.json
+```
+
+Fetch creates a new local file for the existing approval client. Compare the
+digest with the published result. Publication alone confers no spending
+authority. Only a finalized funding binding permits reserve signing.
+
+Use `node scripts/withdrawal-public.cjs discard "$PROPOSAL_PDA"` to close
+an unsealed draft and its chunks before starting over. The proposer can
+discard immediately. After the funding cutoff any signer can clean up.
+Rent goes to the recorded payer. Sealed records remain allocated in this phase.
 
 ## Binary format and addresses
 
@@ -25,6 +68,7 @@ canonical bump. Each comma separates seeds. The first seed is ASCII.
 | --- | ---: | --- |
 | DepositProposal | 517 | deposit_v1, D |
 | WithdrawalProposal | 529 | withdrawal_v1, D |
+| WithdrawalUpload | 40 | upload_v1, S, V |
 | RecoveryProposal | 350 | recovery_v1, D |
 | ProposalApproval | 169 | vote_v1, C, S, V |
 | RecoveryApproval | 169 | recover_vote_v1, C, S, V |
@@ -32,6 +76,8 @@ canonical bump. Each comma separates seeds. The first seed is ASCII.
 | ReserveSignature | 141 | signature_v1, withdrawal proposal PDA, V |
 | CoordinationChunk | 586 | chunk_v1, parent PDA, zero-based index u8 |
 
+WithdrawalUpload is a discovery index containing just the discriminator
+and proposal public key. Its parent proposal supplies the version and payer.
 An input is exclusive across swaps and validator versions. Its funding
 field points to the permanent withdrawal funding PDA. A vote occupies one
 slot across competing proposals for the same action, swap and version.

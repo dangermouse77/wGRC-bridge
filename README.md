@@ -1002,8 +1002,9 @@ auditing and recovery.
 
 - [x] **7.5.1** Define the [coordination protocol and account layouts](docs/coordination.md).
   Specify identities, size limits, rent, expiry, cleanup and replay protection.
-- [ ] **7.5.2** Publish unsigned withdrawal funding proposals on Solana.
-  Make the exact transaction bytes available for independent inspection.
+- [x] **7.5.2** Implement [public withdrawal funding proposals](docs/coordination.md#public-withdrawal-proposals).
+  Validators can retrieve sealed bytes by swap and inspect them independently.
+  Surfpool and live validation are pending.
 - [ ] **7.5.3** Collect asynchronous approvals from two distinct configured
   validators. Bind one proposal per swap and reserve its inputs atomically.
 - [ ] **7.5.4** Publish and verify Gridcoin multisig signing contributions

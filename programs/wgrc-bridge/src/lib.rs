@@ -14,6 +14,44 @@ mod quorum;
 pub mod coordination;
 const WITHDRAWAL_REFUND_KEY: [u8; 33] = hex_literal::hex!("03affd5aa2208d830b72eb54f2bbbeeef7e87153ea05e035721f2722bb67bbac29");
 
+use coordination::{CoordinationChunk, WithdrawalProposal};
+
+fn funding_payload(
+    swap: &Account<WithdrawalEscrow>, bridge: Pubkey, mint: Pubkey,
+    script_hash: [u8; 32], vout: u32, commitment: [u8; 32],
+) -> Result<Vec<u8>> {
+    let t = &swap.terms;
+    let now = Clock::get()?.unix_timestamp;
+    require!(t.t2.saturating_sub(now) >= 14_400 && t.t1.saturating_sub(now) >= 36_000,
+        BridgeError::WithdrawalWindow);
+    require!(script_hash != [0; 32] && commitment != [0; 32] && vout <= 1,
+        BridgeError::InvalidWithdrawalTerms);
+    // Action 2, zero pilot fee. Only the Gridcoin commitments and index
+    // come from the coordinator. All other terms come from the locked swap.
+    let mut bytes = Vec::with_capacity(444);
+    bytes.extend_from_slice(b"wGRC-swap\x01\x00\x02");
+    bytes.extend_from_slice(&quorum::GRIDCOIN);
+    bytes.extend_from_slice(&quorum::DEVNET);
+    bytes.extend_from_slice(crate::ID.as_ref());
+    bytes.extend_from_slice(bridge.as_ref());
+    bytes.extend_from_slice(mint.as_ref());
+    bytes.extend_from_slice(&swap.validator_version.to_le_bytes());
+    bytes.extend_from_slice(&t.secret_hash);
+    bytes.extend_from_slice(&t.amount.to_le_bytes());
+    bytes.extend_from_slice(&t.amount.to_le_bytes());
+    bytes.extend_from_slice(&0u16.to_le_bytes());
+    bytes.extend_from_slice(&t.t1.to_le_bytes());
+    bytes.extend_from_slice(&t.t2.to_le_bytes());
+    bytes.extend_from_slice(swap.key().as_ref());
+    bytes.extend_from_slice(swap.owner.as_ref());
+    bytes.extend_from_slice(&t.claim_key);
+    bytes.extend_from_slice(&WITHDRAWAL_REFUND_KEY);
+    bytes.extend_from_slice(&script_hash);
+    bytes.extend_from_slice(&vout.to_le_bytes());
+    bytes.extend_from_slice(&commitment);
+    Ok(bytes)
+}
+
 #[program]
 pub mod wgrc_bridge {
     use super::*;
@@ -70,6 +108,80 @@ pub mod wgrc_bridge {
         Ok(())
     }
 
+    pub fn begin_withdrawal_proposal(
+        ctx: Context<BeginWithdrawalProposal>, digest: [u8; 32], script_hash: [u8; 32],
+        vout: u32, commitment: [u8; 32], length: u16,
+    ) -> Result<()> {
+        let a = ctx.accounts;
+        require!(length > 0 && usize::from(length) <= coordination::CHUNK_BYTES * coordination::MAX_CHUNKS,
+            BridgeError::InvalidUpload);
+        let bytes = funding_payload(&a.swap, a.bridge.key(), a.mint.key(), script_hash, vout, commitment)?;
+        require!(solana_sha256_hasher::hash(&bytes).to_bytes() == digest, BridgeError::InvalidUpload);
+        a.proposal.set_inner(WithdrawalProposal {
+            version: coordination::VERSION, payer: a.payer.key(), proposer: a.proposer.key(),
+            payload: bytes.try_into().map_err(|_| error!(BridgeError::InvalidUpload))?,
+            created_at: Clock::get()?.unix_timestamp, length, received: 0, sealed: false,
+        });
+        a.slot.proposal = a.proposal.key();
+        Ok(())
+    }
+
+    pub fn write_withdrawal_chunk(
+        ctx: Context<WriteWithdrawalChunk>, index: u8, data: Vec<u8>,
+    ) -> Result<()> {
+        let a = ctx.accounts;
+        let proposal = &mut a.proposal;
+        let offset = usize::from(index) * coordination::CHUNK_BYTES;
+        let size = usize::from(proposal.length).saturating_sub(offset).min(coordination::CHUNK_BYTES);
+        require!(size > 0 && data.len() == size && !proposal.sealed, BridgeError::InvalidUpload);
+        proposal.check_window()?;
+        let mut padded = [0; coordination::CHUNK_BYTES];
+        padded[..size].copy_from_slice(&data);
+        a.chunk.set_inner(CoordinationChunk {
+            version: coordination::VERSION, payer: a.payer.key(), parent: proposal.key(), index, data: padded,
+        });
+        proposal.received |= 1u8 << index;
+        Ok(())
+    }
+
+    pub fn seal_withdrawal_proposal(ctx: Context<SealWithdrawalProposal>) -> Result<()> {
+        let a = ctx.accounts;
+        let p = &mut a.proposal;
+        p.check_window()?;
+        let length = usize::from(p.length);
+        let count = length.div_ceil(coordination::CHUNK_BYTES);
+        require!(!p.sealed && count == ctx.remaining_accounts.len()
+            && u16::from(p.received) == (1u16 << count) - 1, BridgeError::InvalidUpload);
+        let mut raw = Vec::with_capacity(length);
+        for (i, info) in ctx.remaining_accounts.iter().enumerate() {
+            let expected = Pubkey::find_program_address(
+                &[coordination::CHUNK, p.key().as_ref(), &[i as u8]], &crate::ID).0;
+            require_keys_eq!(info.key(), expected, BridgeError::InvalidUpload);
+            require_keys_eq!(*info.owner, crate::ID, BridgeError::InvalidUpload);
+            let chunk = CoordinationChunk::try_deserialize(&mut &info.try_borrow_data()?[..])?;
+            require!(chunk.parent == p.key() && chunk.index as usize == i
+                && chunk.version == coordination::VERSION, BridgeError::InvalidUpload);
+            let size = (length - raw.len()).min(coordination::CHUNK_BYTES);
+            require!(chunk.data[size..].iter().all(|b| *b == 0), BridgeError::InvalidUpload);
+            raw.extend_from_slice(&chunk.data[..size]);
+        }
+        require!(solana_sha256_hasher::hash(&raw).to_bytes()[..] == p.payload[412..],
+            BridgeError::InvalidUpload);
+        p.sealed = true;
+        Ok(())
+    }
+
+    pub fn discard_withdrawal_chunk(ctx: Context<DiscardWithdrawalChunk>) -> Result<()> {
+        let a = ctx.accounts;
+        a.proposal.check_discard(a.caller.key())?;
+        a.proposal.received &= !(1u8 << a.chunk.index);
+        Ok(())
+    }
+
+    pub fn discard_withdrawal_draft(ctx: Context<DiscardWithdrawalDraft>) -> Result<()> {
+        ctx.accounts.proposal.check_discard(ctx.accounts.caller.key())
+    }
+
     pub fn bind_withdrawal_funding(
         ctx: Context<BindWithdrawalFunding>,
         script_hash: [u8; 32],
@@ -77,35 +189,7 @@ pub mod wgrc_bridge {
         commitment: [u8; 32],
     ) -> Result<()> {
         let a = ctx.accounts;
-        let t = &a.swap.terms;
-        let now = Clock::get()?.unix_timestamp;
-        require!(t.t2.saturating_sub(now) >= 14_400 && t.t1.saturating_sub(now) >= 36_000,
-            BridgeError::WithdrawalWindow);
-        require!(script_hash != [0; 32] && commitment != [0; 32] && vout <= 1,
-            BridgeError::InvalidWithdrawalTerms);
-        // Action 2, zero pilot fee. Only the Gridcoin commitments and index
-        // come from the coordinator. All other terms come from the locked swap.
-        let mut bytes = Vec::with_capacity(444);
-        bytes.extend_from_slice(b"wGRC-swap\x01\x00\x02");
-        bytes.extend_from_slice(&quorum::GRIDCOIN);
-        bytes.extend_from_slice(&quorum::DEVNET);
-        bytes.extend_from_slice(crate::ID.as_ref());
-        bytes.extend_from_slice(a.bridge.key().as_ref());
-        bytes.extend_from_slice(a.mint.key().as_ref());
-        bytes.extend_from_slice(&a.swap.validator_version.to_le_bytes());
-        bytes.extend_from_slice(&t.secret_hash);
-        bytes.extend_from_slice(&t.amount.to_le_bytes());
-        bytes.extend_from_slice(&t.amount.to_le_bytes());
-        bytes.extend_from_slice(&0u16.to_le_bytes());
-        bytes.extend_from_slice(&t.t1.to_le_bytes());
-        bytes.extend_from_slice(&t.t2.to_le_bytes());
-        bytes.extend_from_slice(a.swap.key().as_ref());
-        bytes.extend_from_slice(a.swap.owner.as_ref());
-        bytes.extend_from_slice(&t.claim_key);
-        bytes.extend_from_slice(&WITHDRAWAL_REFUND_KEY);
-        bytes.extend_from_slice(&script_hash);
-        bytes.extend_from_slice(&vout.to_le_bytes());
-        bytes.extend_from_slice(&commitment);
+        let bytes = funding_payload(&a.swap, a.bridge.key(), a.mint.key(), script_hash, vout, commitment)?;
         quorum::verify(&a.validator_set, a.mint.key(), &a.instructions.to_account_info(), &bytes)?;
         a.funding.set_inner(WithdrawalFunding {
             swap: a.swap.key(),
@@ -562,6 +646,103 @@ pub struct WithdrawalFunding {
     pub commitment: [u8; 32],
     pub script_hash: [u8; 32],
     pub vout: u32,
+}
+
+#[account]
+#[derive(InitSpace)]
+pub struct WithdrawalUpload {
+    pub proposal: Pubkey,
+}
+
+#[derive(Accounts)]
+#[instruction(digest: [u8; 32])]
+pub struct BeginWithdrawalProposal<'info> {
+    #[account(mut)]
+    pub payer: Signer<'info>,
+    pub proposer: Signer<'info>,
+    #[account(seeds = [b"bridge"], bump, constraint = !bridge.paused @ BridgeError::Paused)]
+    pub bridge: Account<'info, Bridge>,
+    #[account(seeds = [b"validator_set", bridge.key().as_ref()], bump, has_one = bridge,
+        constraint = validator_set.validators.contains(&proposer.key()) @ BridgeError::Unauthorized)]
+    pub validator_set: Account<'info, ValidatorSet>,
+    #[account(seeds = [b"mint"], bump)]
+    pub mint: Account<'info, Mint>,
+    #[account(seeds = [b"swap", swap.terms.secret_hash.as_ref()], bump,
+        constraint = swap.validator_version == validator_set.version @ BridgeError::InvalidValidatorSet,
+        constraint = swap.outcome == WithdrawalOutcome::Pending @ BridgeError::WithdrawalResolved)]
+    pub swap: Account<'info, WithdrawalEscrow>,
+    /// CHECK: Only an empty canonical binding permits new proposals.
+    #[account(seeds = [b"withdrawal_funding", swap.key().as_ref()], bump,
+        constraint = funding.data_is_empty() @ BridgeError::FundingAuthorized)]
+    pub funding: UncheckedAccount<'info>,
+    #[account(init, payer = payer, space = 8 + WithdrawalProposal::INIT_SPACE,
+        seeds = [b"withdrawal_v1", digest.as_ref()], bump)]
+    pub proposal: Box<Account<'info, WithdrawalProposal>>,
+    #[account(init, payer = payer, space = 8 + WithdrawalUpload::INIT_SPACE,
+        seeds = [b"upload_v1", swap.key().as_ref(), proposer.key().as_ref()], bump)]
+    pub slot: Account<'info, WithdrawalUpload>,
+    pub system_program: Program<'info, System>,
+}
+
+#[derive(Accounts)]
+#[instruction(index: u8)]
+pub struct WriteWithdrawalChunk<'info> {
+    #[account(mut)]
+    pub payer: Signer<'info>,
+    pub proposer: Signer<'info>,
+    #[account(mut, has_one = proposer, has_one = payer)]
+    pub proposal: Account<'info, WithdrawalProposal>,
+    #[account(init, payer = payer, space = 8 + CoordinationChunk::INIT_SPACE,
+        seeds = [b"chunk_v1", proposal.key().as_ref(), index.to_le_bytes().as_ref()], bump)]
+    pub chunk: Box<Account<'info, CoordinationChunk>>,
+    pub system_program: Program<'info, System>,
+}
+
+#[derive(Accounts)]
+pub struct SealWithdrawalProposal<'info> {
+    pub proposer: Signer<'info>,
+    #[account(seeds = [b"bridge"], bump, constraint = !bridge.paused @ BridgeError::Paused)]
+    pub bridge: Account<'info, Bridge>,
+    #[account(seeds = [b"validator_set", bridge.key().as_ref()], bump, has_one = bridge,
+        constraint = validator_set.validators.contains(&proposer.key()) @ BridgeError::Unauthorized)]
+    pub validator_set: Account<'info, ValidatorSet>,
+    #[account(seeds = [b"swap", swap.terms.secret_hash.as_ref()], bump,
+        constraint = swap.validator_version == validator_set.version @ BridgeError::InvalidValidatorSet,
+        constraint = swap.outcome == WithdrawalOutcome::Pending @ BridgeError::WithdrawalResolved)]
+    pub swap: Account<'info, WithdrawalEscrow>,
+    /// CHECK: Reject authorization that finalized during upload.
+    #[account(seeds = [b"withdrawal_funding", swap.key().as_ref()], bump,
+        constraint = funding.data_is_empty() @ BridgeError::FundingAuthorized)]
+    pub funding: UncheckedAccount<'info>,
+    #[account(mut, has_one = proposer,
+        constraint = proposal.payload[246..278] == swap.key().to_bytes() @ BridgeError::InvalidUpload)]
+    pub proposal: Account<'info, WithdrawalProposal>,
+}
+
+#[derive(Accounts)]
+pub struct DiscardWithdrawalChunk<'info> {
+    pub caller: Signer<'info>,
+    /// CHECK: Rent goes to the recorded payer.
+    #[account(mut)]
+    pub payer: UncheckedAccount<'info>,
+    #[account(mut, has_one = payer)]
+    pub proposal: Account<'info, WithdrawalProposal>,
+    #[account(mut, close = payer, has_one = payer,
+        constraint = chunk.parent == proposal.key() @ BridgeError::InvalidUpload)]
+    pub chunk: Account<'info, CoordinationChunk>,
+}
+
+#[derive(Accounts)]
+pub struct DiscardWithdrawalDraft<'info> {
+    pub caller: Signer<'info>,
+    /// CHECK: Rent goes to the recorded payer.
+    #[account(mut)]
+    pub payer: UncheckedAccount<'info>,
+    #[account(mut, close = payer, has_one = payer,
+        constraint = proposal.received == 0 @ BridgeError::InvalidUpload)]
+    pub proposal: Account<'info, WithdrawalProposal>,
+    #[account(mut, close = payer, has_one = proposal)]
+    pub slot: Account<'info, WithdrawalUpload>,
 }
 
 #[derive(Accounts)]
@@ -1126,4 +1307,6 @@ pub enum BridgeError {
     WithdrawalWindow,
     #[msg("Funding was authorized. An unfunded refund is unavailable.")]
     FundingAuthorized,
+    #[msg("Invalid withdrawal proposal, chunk or transaction commitment.")]
+    InvalidUpload,
 }

@@ -786,6 +786,18 @@ Record the confirmed spend before choosing settlement or recovery. The pilot
 charges zero expiry fee. Keep private keys and unpublished preimages out of
 the record.
 
+## Public proposal rehearsal
+
+Use a fresh offline Surfpool ledger on solchaintest1 with the updated IDL,
+the v0 bridge and time travel enabled. Run `npm test`. The suite creates
+local validators, a funded Solana escrow and synthetic Gridcoin bytes.
+It exercises unauthorized publication, incomplete and corrupt uploads,
+draft cleanup, two-chunk publication, a separate read-only client, retry
+and sealed immutability before the existing quorum binding race. Expect
+`Public withdrawal proposal sealed, retrieved and verified before binding`.
+The live Gridcoin inspection and cross-host discovery require a separate
+Devnet rehearsal after deployment.
+
 ## Isolated validator rehearsal
 
 Planned for [Phase 7.5](../README.md#75--decentralized-validator-coordination)

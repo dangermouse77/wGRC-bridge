@@ -35,6 +35,27 @@ pub struct WithdrawalProposal {
     pub sealed: bool,
 }
 
+impl WithdrawalProposal {
+    fn expired(&self) -> Result<bool> {
+        let now = Clock::get()?.unix_timestamp;
+        // Only the program constructs the fixed action-2 payload.
+        let t1 = i64::from_le_bytes(self.payload[230..238].try_into().unwrap());
+        let t2 = i64::from_le_bytes(self.payload[238..246].try_into().unwrap());
+        Ok(t1.saturating_sub(now) < 36_000 || t2.saturating_sub(now) < 14_400)
+    }
+
+    pub fn check_window(&self) -> Result<()> {
+        require!(!self.expired()?, crate::BridgeError::WithdrawalWindow);
+        Ok(())
+    }
+
+    pub fn check_discard(&self, caller: Pubkey) -> Result<()> {
+        require!(!self.sealed && (caller == self.proposer || self.expired()?),
+            crate::BridgeError::InvalidUpload);
+        Ok(())
+    }
+}
+
 #[account]
 #[derive(InitSpace)]
 pub struct RecoveryProposal {

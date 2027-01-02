@@ -94,3 +94,43 @@ test("chunk boundaries, canonical order, missing, duplicate and corrupt data", (
   assert.throws(() => chunkAddress(swap, 8));
   assert.throws(() => assemble(swap, 4097, key, []));
 });
+
+test("public reader checks ownership, sealing, exact bytes and the funding digest", async () => {
+  const { download } = require("../scripts/withdrawal-public.cjs");
+  const raw = Buffer.alloc(513, 7);
+  const message = withdrawalPayload(terms, swap.toBuffer(), terms.scriptHash, { index: 0, commitment: hash(raw) });
+  const { proposal } = proposalIdentity(message, 2, 1n, swap);
+  const payer = new PublicKey(key);
+  const header = { version: 1, sealed: true, proposer: payer, payer, received: 3, payload: message, length: raw.length };
+  const chunks = [0, 1].map(index => {
+    const data = Buffer.alloc(512);
+    raw.copy(data, 0, index * 512);
+    return { version: 1, parent: proposal, index, data, payer };
+  });
+  const accounts = new Map([[String(proposal), header],
+    ...chunks.map(chunk => [String(chunkAddress(proposal, chunk.index)), chunk])]);
+  const reader = {
+    programId: program,
+    account: { withdrawalProposal: { size: 529 }, coordinationChunk: { size: 586 } },
+    coder: { accounts: { decode: (_, data) => data.record } },
+    provider: { connection: { getMultipleAccountsInfo: async (keys, level) => {
+      assert.equal(level, "finalized");
+      return keys.map(address => {
+        const record = accounts.get(String(address));
+        return record && { owner: program, data: { record, length: record === header ? 529 : 586 } };
+      });
+    } } },
+  };
+  const fetch = () => download(reader, swap, proposal);
+  assert.deepEqual((await fetch()).proposal, { swap: String(swap), unsignedHex: raw.toString("hex") });
+  header.sealed = false;
+  await assert.rejects(fetch(), /sealed/);
+  header.sealed = true;
+  reader.programId = payer;
+  await assert.rejects(fetch(), /Foreign/);
+  reader.programId = program;
+  chunks[0].data[0] ^= 1;
+  await assert.rejects(fetch(), /commitment/);
+  accounts.delete(String(chunkAddress(proposal, 0)));
+  await assert.rejects(fetch(), /Wrong chunk/);
+});

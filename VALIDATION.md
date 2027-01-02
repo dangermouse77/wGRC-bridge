@@ -993,6 +993,10 @@ the three approval contexts, fixed account sizes, address derivation and
 bounded assembly. The Rust tests check allocation and the common input PDA.
 Keep the live rent and cleanup checks open until publication instructions exist.
 
+For 7.5.2 run `node --test tests/coordination.cjs tests/withdrawal-propose.cjs tests/withdrawal-inspect.cjs`
+and the [Surfpool publication test](runbooks/gridcoin-htlc-pilot.md#public-proposal-rehearsal).
+Record the finalized proposal PDA and digest during the subsequent Devnet run.
+
 | Status | Test | Expected result |
 | --- | --- | --- |
 | [ ] | 7.5.1 Check PDA derivation, binary fixtures, replay across deployments, networks, actions and validator versions, rent and cleanup. | Implementations agree on bytes and identities. Foreign approvals fail. Cleanup preserves active evidence and terminal replay protection. |

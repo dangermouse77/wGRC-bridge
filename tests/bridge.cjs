@@ -539,7 +539,46 @@ test("mints wGRC once per deposit ID, locks and settles withdrawals, and refunds
   const { bindFunding } = require("../scripts/withdrawal-bind.cjs");
   const messageFor = byte => withdrawalPayload(state, second.swap.toBuffer(), "ab".repeat(32),
     { index: 1, commitment: Buffer.alloc(32, byte) });
-  const candidate = messageFor(1);
+  const publication = require("../scripts/withdrawal-public.cjs");
+  const { chunkAddress, proposalIdentity } = require("../scripts/coordination.cjs");
+  // Synthetic wire bytes exercise the Solana transport across a chunk boundary.
+  const wire = Buffer.concat([Buffer.alloc(512, 7), Buffer.from([8, 9])]);
+  const candidate = withdrawalPayload(state, second.swap.toBuffer(), "ab".repeat(32),
+    { index: 1, commitment: Buffer.from(hashSecret(wire)) });
+  await assert.rejects(publication.publish(program, relay, candidate, wire, "confirmed"), /Unauthorized/);
+  const bad = messageFor(3);
+  const draft = proposalIdentity(bad, 2, 1n, second.swap);
+  const upload = publication.addresses(program, second.swap, validators[1]);
+  const draftAccounts = { payer: admin, proposal: draft.proposal, systemProgram: SystemProgram.programId };
+  await program.methods.beginWithdrawalProposal([...draft.digest], [...bad.subarray(376, 408)],
+    1, [...bad.subarray(412)], 1).accountsStrict({ ...draftAccounts, ...upload })
+    .signers([attesters[1]]).rpc();
+  const badChunk = chunkAddress(draft.proposal, 0);
+  const sealDraft = () => program.methods.sealWithdrawalProposal().accountsStrict({
+    bridge, validatorSet: upload.validatorSet, funding: upload.funding, swap: second.swap,
+    proposer: validators[1], proposal: draft.proposal,
+  }).remainingAccounts([{ pubkey: badChunk, isWritable: false, isSigner: false }])
+    .signers([attesters[1]]).rpc();
+  await assert.rejects(sealDraft(), /InvalidUpload/);
+  await program.methods.writeWithdrawalChunk(0, Buffer.from([9])).accountsStrict({
+    ...draftAccounts, chunk: badChunk, proposer: validators[1],
+  }).signers([attesters[1]]).rpc();
+  await assert.rejects(sealDraft(), /InvalidUpload/);
+  await assert.rejects(publication.download(program, second.swap, draft.proposal, "confirmed"), /sealed/);
+  await publication.discard(program, attesters[1], draft.proposal, "confirmed");
+  assert.deepEqual(await connection.getMultipleAccountsInfo([draft.proposal, upload.slot, badChunk],
+    "confirmed"), [null, null, null]);
+  const published = await publication.publish(program, attesters[0], candidate, wire);
+  const reader = new Program(idl, { connection });
+  const remote = await publication.download(reader, second.swap, published);
+  assert.deepEqual(remote.proposal, { swap: String(second.swap), unsignedHex: wire.toString("hex") });
+  assert.deepEqual(remote.message, candidate);
+  assert.ok((await publication.publish(program, attesters[0], candidate, wire, "confirmed")).equals(published));
+  await assert.rejects(program.methods.discardWithdrawalChunk().accountsStrict({
+    caller: attesters[0].publicKey, payer: admin, proposal: published, chunk: chunkAddress(published, 0),
+  }).signers([attesters[0]]).rpc(), /InvalidUpload/);
+  assert.equal(await connection.getAccountInfo(fundingPda(second.swap), "confirmed"), null);
+  console.log("Public withdrawal proposal sealed, retrieved and verified before binding");
   const competing = messageFor(2);
   const bind = (message, signatures) => bindFunding(program, message, signatures);
   const votes = message => attesters.slice(0, 2).map(key => approve(key, message));

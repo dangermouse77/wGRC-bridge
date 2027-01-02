@@ -1,8 +1,8 @@
 # Validator coordination v1
 
 Phase 7.5.1 defines the Testnet and Devnet layouts. Phase 7.5.2 adds public
-withdrawal proposal uploads. Votes, input reservation and signing follow in
-7.5.3–4. The existing binding path still accepts local proposals.
+withdrawal proposal uploads. Phase 7.5.3 adds votes and exclusive reserve
+inputs. Public Gridcoin signing contributions follow in Phase 7.5.4.
 
 ## Public withdrawal proposals
 
@@ -38,7 +38,7 @@ node scripts/withdrawal-public.cjs fetch "$SWAP" "$PROPOSAL_PDA" received.json
 node scripts/withdrawal-inspect.cjs received.json
 ```
 
-Fetch creates a new local file for the existing approval client. Compare the
+Fetch creates an optional local copy for inspection and reserve signing. Compare the
 digest with the published result. Publication alone confers no spending
 authority. Only a finalized funding binding permits reserve signing.
 
@@ -46,6 +46,46 @@ Use `node scripts/withdrawal-public.cjs discard "$PROPOSAL_PDA"` to close
 an unsealed draft and its chunks before starting over. The proposer can
 discard immediately. After the funding cutoff any signer can clean up.
 Rent goes to the recorded payer. Sealed records remain allocated in this phase.
+
+## Asynchronous withdrawal approvals
+
+Upgrade the program and regenerate the IDL together before using the new
+binding interface. Reconcile any outstanding legacy bindings separately.
+The upgrade does not retroactively reserve their inputs.
+
+On two different validators, set the local fee ceiling, fee payer
+(`ANCHOR_WALLET`) and that validator's own `WGRC_ATTESTER_KEYPAIR`.
+Use the same swap and sealed proposal addresses from public discovery.
+Each validator can run the first command at a different time.
+
+```bash
+node scripts/withdrawal-bind.cjs vote "$SWAP" "$PROPOSAL_PDA"
+node scripts/withdrawal-bind.cjs status "$SWAP" "$PROPOSAL_PDA"
+```
+
+Voting downloads the sealed bytes and repeats both chain checks. A native
+Ed25519 instruction verifies the funding digest. The attester must also sign
+the transaction, so replaying a detached signature cannot change its vote.
+A retry for the same proposal adds no weight. To switch candidates before
+binding, review the new terms and append `--replace` to the vote command.
+The read-only status lists matching and competing validators for a pending
+swap. It does not inspect Gridcoin.
+
+Once two validators match, any fee payer with a configured Gridcoin node
+and fee ceiling can repeat inspection and submit the binding.
+
+```bash
+node scripts/withdrawal-bind.cjs bind "$SWAP" "$PROPOSAL_PDA"
+node scripts/withdrawal-bind.cjs status "$SWAP" "$PROPOSAL_PDA"
+```
+
+Require the finalized `boundDigest` to equal `digest` before reserve signing.
+On an uncertain response, check status and retry the same binding. The
+program reads two current vote PDAs, reassembles the sealed bytes, parses
+Gridcoin v2 unsigned inputs and creates one lock per outpoint in wire order.
+Any conflict rolls back the whole transaction. No approval files are needed.
+Binding creates no Gridcoin signatures or broadcasts. Locks remain allocated
+in this phase, including after recovery. Never reuse a locked input.
 
 ## Binary format and addresses
 
@@ -110,9 +150,7 @@ the recovery digest from the immutable binding and confirmed evidence.
    Only sealed proposals qualify for votes. A validator can replace its own
    pending vote before binding. Require two current distinct matching votes
    in the binding transaction, check the active set, and reserve every input
-   atomically. The final binding wins. Off-chain signatures remain reusable
-   by legacy handlers, so gate those entry points before relying on vote
-   replacement or exclusive input reservation.
+   atomically. Only the current on-chain votes can authorize new funding.
 4. Preserve bound proposals, contributions and input locks across timeouts
    and restarts. A signed payment may still confirm. Retain public evidence
    until the swap is terminal and all affected outpoints are reconciled.

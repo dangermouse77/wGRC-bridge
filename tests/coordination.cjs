@@ -157,3 +157,55 @@ test("public reader checks ownership, sealing, exact bytes and the funding diges
   accounts.delete(String(chunkAddress(proposal, 0)));
   await assert.rejects(fetch(), /Wrong chunk/);
 });
+
+test("finalized vote tally follows replacements and rejects stale or foreign slots", async () => {
+  const { currentVotes } = require("../scripts/withdrawal-bind.cjs");
+  const validators = [1, 2, 3].map(n => new PublicKey(Buffer.alloc(32, n)));
+  const { proposal, vote } = proposalIdentity(funding, 2, 1n, swap);
+  const records = [{ version: 1, validator: validators[0], proposal },
+    { version: 1, validator: validators[1], proposal: swap }, null];
+  const reader = {
+    programId: program, account: { proposalApproval: { size: 169 } },
+    coder: { accounts: { decode: (_, data) => data.record } },
+    provider: { connection: { getMultipleAccountsInfo: async (keys, commitment) => {
+      assert.deepEqual(keys, validators.map(vote));
+      assert.equal(commitment, "finalized");
+      return records.map(record => record && { owner: program, data: { record, length: 169 } });
+    } } },
+  };
+  const tally = () => currentVotes(reader, funding, validators);
+  assert.deepEqual(await tally(), { matching: [String(validators[0])], other: [String(validators[1])] });
+  records[1].proposal = proposal;
+  assert.deepEqual((await tally()).matching, validators.slice(0, 2).map(String));
+  records[1].version = 2;
+  await assert.rejects(tally(), /Invalid vote/);
+  records[1] = records[0];
+  await assert.rejects(tally(), /Invalid vote/);
+});
+
+test("approval signs the digest and binding supplies ordered chunks and writable locks", () => {
+  const { castVote, bindFunding } = require("../scripts/withdrawal-bind.cjs");
+  const { Keypair } = require("@solana/web3.js");
+  const signer = Keypair.generate();
+  const { vote, digest, proposal } = proposalIdentity(funding, 2, 1n, swap);
+  const builder = {
+    accountsStrict(accounts) { this.accounts = accounts; return this; },
+    preInstructions([ix]) { this.ix = ix; return this; },
+    signers(keys) { assert.deepEqual(keys, [signer]); return this; },
+    remainingAccounts(keys) { this.keys = keys; return this; },
+    rpc(opts) { assert.deepEqual(opts, { commitment: "finalized", preflightCommitment: "confirmed" }); },
+  };
+  const client = { programId: program, provider: { wallet: { publicKey: swap } },
+    methods: { approveWithdrawalFunding: () => builder, bindWithdrawalFunding: () => builder } };
+  castVote(client, signer, funding);
+  assert.deepEqual(builder.ix.data.subarray(112), digest);
+  assert.ok(builder.accounts.vote.equals(vote(signer.publicKey)));
+  const pair = [signer.publicKey, swap];
+  const inputs = [terms, { ...terms, vout: 2 }];
+  assert.throws(() => bindFunding(client, funding, 513, inputs, pair.slice(1)), /Waiting/);
+  bindFunding(client, funding, 513, inputs, pair);
+  assert.deepEqual([builder.accounts.first, builder.accounts.second], pair.map(vote));
+  assert.deepEqual(builder.keys.map(m => m.pubkey), [chunkAddress(proposal, 0), chunkAddress(proposal, 1),
+    reserveInput(terms.txid, 1), reserveInput(terms.txid, 2)]);
+  assert.deepEqual(builder.keys.map(m => m.isWritable), [false, false, true, true]);
+});

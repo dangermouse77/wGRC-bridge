@@ -19,7 +19,7 @@ custom-panic = []
 idl-build = ["anchor-lang/idl-build", "anchor-spl/idl-build"]
 
 [dependencies]
-anchor-lang = "=1.2.2"
+anchor-lang = { version = "=1.2.2", features = ["init-if-needed"] }
 anchor-spl = { version = "=1.2.2", features = ["metadata"] }
 bs58 = { version = "0.5.1", features = ["check"] }
 hex-literal = "0.4"

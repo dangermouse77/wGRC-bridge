@@ -536,13 +536,22 @@ test("mints wGRC once per deposit ID, locks and settles withdrawals, and refunds
   // The program uses the pilot's Devnet domain even on isolated Surfpool.
   state.deployment.genesis = proposal(2).subarray(44, 76);
   const { withdrawalPayload } = require("../scripts/withdrawal-inspect.cjs");
-  const { bindFunding } = require("../scripts/withdrawal-bind.cjs");
+  const { bindFunding, castVote, currentVotes } = require("../scripts/withdrawal-bind.cjs");
   const messageFor = byte => withdrawalPayload(state, second.swap.toBuffer(), "ab".repeat(32),
     { index: 1, commitment: Buffer.alloc(32, byte) });
   const publication = require("../scripts/withdrawal-public.cjs");
   const { chunkAddress, proposalIdentity } = require("../scripts/coordination.cjs");
   // Synthetic wire bytes exercise the Solana transport across a chunk boundary.
-  const wire = Buffer.concat([Buffer.alloc(512, 7), Buffer.from([8, 9])]);
+  const { reserveInput } = require("../scripts/coordination.cjs");
+  const inputsFor = tags => tags.map(tag => ({ txid: Buffer.alloc(32, tag).toString("hex"), vout: 0 }));
+  function wireFor(tags) {
+    const bytes = Buffer.alloc(514);
+    bytes.writeUInt32LE(2);
+    bytes[8] = tags.length;
+    tags.forEach((tag, i) => bytes.fill(tag, 9 + i * 41, 41 + i * 41));
+    return bytes;
+  }
+  const wire = wireFor([1]);
   const candidate = withdrawalPayload(state, second.swap.toBuffer(), "ab".repeat(32),
     { index: 1, commitment: Buffer.from(hashSecret(wire)) });
   await assert.rejects(publication.publish(program, relay, candidate, wire, "confirmed"), /Unauthorized/);
@@ -565,6 +574,7 @@ test("mints wGRC once per deposit ID, locks and settles withdrawals, and refunds
   }).signers([attesters[1]]).rpc();
   await assert.rejects(sealDraft(), /InvalidUpload/);
   await assert.rejects(publication.download(program, second.swap, draft.proposal, "confirmed"), /sealed/);
+  await assert.rejects(castVote(program, attesters[0], bad, "confirmed"), /InvalidUpload/);
   await publication.discard(program, attesters[1], draft.proposal, "confirmed");
   assert.deepEqual(await connection.getMultipleAccountsInfo([draft.proposal, upload.slot, badChunk],
     "confirmed"), [null, null, null]);
@@ -579,22 +589,58 @@ test("mints wGRC once per deposit ID, locks and settles withdrawals, and refunds
   }).signers([attesters[0]]).rpc(), /InvalidUpload/);
   assert.equal(await connection.getAccountInfo(fundingPda(second.swap), "confirmed"), null);
   console.log("Public withdrawal proposal sealed, retrieved and verified before binding");
-  const competing = messageFor(2);
-  const bind = (message, signatures) => bindFunding(program, message, signatures);
   const votes = message => attesters.slice(0, 2).map(key => approve(key, message));
+  const voteFor = (key, message) => castVote(program, key, message, "confirmed");
+  const bind = (message, tags, pair = validators.slice(0, 2)) =>
+    bindFunding(program, message, wireFor(tags).length, inputsFor(tags), pair, "confirmed");
+  const offer = async (snapshot, accounts, tags, signer) => {
+    const raw = wireFor(tags);
+    const message = withdrawalPayload(snapshot, accounts.swap.toBuffer(), "ab".repeat(32),
+      { index: 1, commitment: Buffer.from(hashSecret(raw)) });
+    await publication.publish(program, signer, message, raw, "confirmed");
+    return message;
+  };
+  const competing = await offer(state, second, [2], attesters[1]);
   await assert.rejects(settleSwap(second, withdrawalSecret.preimage), /AccountNotInitialized/);
-  await assert.rejects(bind(candidate, votes(candidate).slice(0, 1)), /InvalidQuorum/);
-  await assert.rejects(bind(candidate, votes(competing)), /InvalidQuorum/);
+  await assert.rejects(voteFor(relay, candidate), /Unauthorized/);
+  // The transaction signer alone cannot authorize another digest.
+  const candidateId = proposalIdentity(candidate, 2, 1n, second.swap);
+  await assert.rejects(program.methods.approveWithdrawalFunding().accountsStrict({
+    payer: admin, bridge, validatorSet, swap: second.swap, proposal: published,
+    validator: validators[0], funding: fundingPda(second.swap), vote: candidateId.vote(validators[0]),
+    instructions: SYSVAR_INSTRUCTIONS_PUBKEY, systemProgram: SystemProgram.programId,
+  }).preInstructions([approve(attesters[0], competing)]).signers([attesters[0]]).rpc(), /InvalidQuorum/);
+  await castVote(program, attesters[0], candidate, "finalized");
+  await voteFor(attesters[0], candidate);
+  assert.deepEqual((await currentVotes(reader, candidate, validators, "confirmed")).matching,
+    [String(validators[0])]);
+  await assert.rejects(bind(candidate, [1], [validators[0], validators[0]]), /InvalidQuorum/);
+  await voteFor(attesters[1], competing);
+  await assert.rejects(bind(candidate, [1]), /InvalidQuorum/);
   assert.equal(await connection.getAccountInfo(fundingPda(second.swap), "confirmed"), null);
-  const race = await Promise.allSettled([candidate, competing].map(message => bind(message, votes(message))));
-  assert.equal(race.filter(result => result.status === "fulfilled").length, 1);
-  const winner = race[0].status === "fulfilled" ? candidate : competing;
-  const loser = winner === candidate ? competing : candidate;
+  await voteFor(attesters[1], candidate);
+  const tally = await currentVotes(reader, candidate, validators, "confirmed");
+  assert.deepEqual(tally.matching, validators.slice(0, 2).map(String));
+  assert.deepEqual(tally.other, []);
+  await assert.rejects(bind(candidate, [2]), /InvalidUpload/);
+  const race = await Promise.allSettled([bind(candidate, [1]), bind(competing, [2])]);
+  if (race[0].status === "rejected") throw race[0].reason;
+  assert.equal(race[1].status, "rejected");
+  const winner = candidate;
   const recorded = await program.account.withdrawalFunding.fetch(fundingPda(second.swap), "confirmed");
   assert.ok(recorded.swap.equals(second.swap));
   assert.deepEqual(recorded.digest, hashSecret(winner));
   assert.deepEqual(recorded.commitment, [...winner.subarray(412)]);
-  await assert.rejects(bind(loser, votes(loser)), /already in use/i);
+  const lockAddress = tag => reserveInput(inputsFor([tag])[0].txid, 0);
+  // Remaining accounts need not appear as typed accounts in the Anchor IDL.
+  const reserved = await connection.getAccountInfo(lockAddress(1), "confirmed");
+  assert.ok(reserved.owner.equals(program.programId));
+  assert.equal(reserved.data.length, 109);
+  assert.equal(reserved.data[8], 1);
+  assert.deepEqual(reserved.data.subarray(77), fundingPda(second.swap).toBuffer());
+  assert.equal(await connection.getAccountInfo(lockAddress(2), "confirmed"), null);
+  await assert.rejects(voteFor(attesters[2], competing), /FundingAuthorized/);
+  await assert.rejects(bind(competing, [2]), /already in use/i);
   await assert.rejects(settleSwap(second, Buffer.alloc(32)), /InvalidPreimage/);
   const { recoveryPayload, submitRecovery } = require("../scripts/withdrawal-recover.cjs");
   const recoveries = [];
@@ -609,14 +655,31 @@ test("mints wGRC once per deposit ID, locks and settles withdrawals, and refunds
     await connection.confirmTransaction(lockedSignature, "finalized");
     const termsState = await readEscrow(connection, accounts.swap);
     termsState.deployment.genesis = state.deployment.genesis;
-    const message = withdrawalPayload(termsState, accounts.swap.toBuffer(), "ab".repeat(32),
-      { index: 1, commitment: Buffer.alloc(32, length) });
-    await bind(message, votes(message));
-    if (length !== 32) await assert.rejects(settleSwap(accounts, bytes), /InvalidPreimage/);
-    const payload = recoveryPayload(message, length === 31 ? "11".repeat(32) : null, "22".repeat(32));
-    recoveries.push({ accounts, payload, bytes });
+    const tags = length === 32 ? [length] : [length, 42];
+    const message = await offer(termsState, accounts, tags, attesters[0]);
+    for (const key of attesters.slice(0, 2)) await voteFor(key, message);
+    recoveries.push({ accounts, bytes, termsState, message, tags });
+  }
+  // Two fully approved swaps race for the same second input. The losing
+  // transaction must leave even its first (uncontested) input available.
+  const attempts = await Promise.allSettled(recoveries.slice(0, 2).map(r => bind(r.message, r.tags)));
+  assert.equal(attempts.filter(r => r.status === "fulfilled").length, 1);
+  const failed = recoveries[attempts.findIndex(r => r.status === "rejected")];
+  await assert.rejects(bind(failed.message, failed.tags), /ReserveInputLocked/);
+  assert.deepEqual(await connection.getMultipleAccountsInfo(
+    [fundingPda(failed.accounts.swap), lockAddress(failed.tags[0])], "confirmed"), [null, null]);
+  failed.tags = [failed.tags[0]];
+  failed.message = await offer(failed.termsState, failed.accounts, failed.tags, attesters[1]);
+  for (const key of attesters.slice(0, 2)) await voteFor(key, failed.message);
+  await bind(failed.message, failed.tags);
+  await bind(recoveries[2].message, recoveries[2].tags);
+  for (const record of recoveries) {
+    const { accounts, bytes, message } = record;
+    if (bytes.length !== 32) await assert.rejects(settleSwap(accounts, bytes), /InvalidPreimage/);
+    record.payload = recoveryPayload(message, bytes.length === 31 ? "11".repeat(32) : null, "22".repeat(32));
     assert.equal((await getAccount(connection, accounts.vault, "confirmed")).amount, 100n);
   }
+  console.log("Asynchronous withdrawal votes and atomic reserve input locks passed");
   await assert.rejects(recover(recoveries[0].payload), /WithdrawalWindow/);
   await advanceClock(fresh.t1.toNumber() + 60);
   await assert.rejects(refund(second), /FundingAuthorized/);

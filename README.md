@@ -1006,8 +1006,10 @@ auditing and recovery.
   Validators can retrieve sealed bytes by swap and inspect them independently.
   [Offline Surfpool validation passed](VALIDATION.md#75--decentralized-validator-coordination)
   at `461ff4c`. The live Devnet rehearsal is pending.
-- [ ] **7.5.3** Collect asynchronous approvals from two distinct configured
-  validators. Bind one proposal per swap and reserve its inputs atomically.
+- [x] **7.5.3** Implement [asynchronous withdrawal approvals](docs/coordination.md#asynchronous-withdrawal-approvals).
+  Two current votes from distinct configured validators authorize one sealed
+  proposal per swap. Binding reserves every input atomically. Surfpool and
+  Devnet validation are pending.
 - [ ] **7.5.4** Publish and verify Gridcoin multisig signing contributions
   only after the funding authorization is finalized.
 - [ ] **7.5.5** Let any validator assemble, verify, broadcast and track funding.

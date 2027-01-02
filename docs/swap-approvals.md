@@ -1,9 +1,7 @@
 # HTLC swap approvals v1
 
-The commands below describe the current file-based pilot.
-[Phase 7.5](../README.md#75--decentralized-validator-coordination) proposes
-publishing the public proposal, votes and reserve signing contributions in
-[Solana accounts](../DESIGN-MULTI-OPERATOR.md#decentralized-validator-coordination).
+Withdrawal proposals and funding votes now use [Solana accounts](coordination.md).
+Gridcoin signing contributions, recovery and deposits still use pilot files.
 Keep the approval payloads distinct from the transport encoding. Any change
 to signed bytes requires an explicit version and new compatibility tests.
 Solana attester votes and Gridcoin reserve signatures enforce separate
@@ -152,14 +150,11 @@ Once bound, timeout alone is insufficient. Use settlement or the
 Before locking, run the [client preflight](../runbooks/gridcoin-htlc-pilot.md#withdrawal-client-preflight).
 It discards its unsigned template. Build the actual proposal from the finalized lock.
 
-The Devnet client `scripts/withdrawal-bind.cjs` accepts
-`attest PROPOSAL OUTPUT`, `bind PROPOSAL APPROVAL1 APPROVAL2`, and
-`check PROPOSAL`. Each mode repeats inspection with the local fee ceiling.
-Attestation uses `WGRC_ATTESTER_KEYPAIR` and submission uses `ANCHOR_WALLET`.
-During the eligible funding window, retry with the same proposal after
-an uncertain response. A matching finalized record satisfies the retry.
-A conflicting digest fails inspection. Reserve signers must require the
-matching finalized authorization before signing.
+Follow the [asynchronous voting procedure](coordination.md#asynchronous-withdrawal-approvals).
+The new binding instruction takes the sealed proposal, two current votes,
+ordered chunks and writable reserve input PDAs. It no longer accepts two
+detached signatures. The local `withdrawal-bind.cjs check PROPOSAL` command
+still checks a file against the finalized binding during the funding window.
 
 ## Reserve signing and funding
 

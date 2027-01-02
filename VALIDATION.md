@@ -1002,6 +1002,12 @@ passed the existing funding, settlement and recovery checks. See the
 [Surfpool publication test](runbooks/gridcoin-htlc-pilot.md#public-proposal-rehearsal).
 Record the finalized proposal PDA and digest during the subsequent Devnet run.
 
+Phase 7.5.3 awaits a fresh build and [offline rehearsal](runbooks/gridcoin-htlc-pilot.md#public-proposal-rehearsal).
+Check the asynchronous vote milestone, one winning binding per shared
+outpoint, rollback of the losing swap's first lock, and successful binding
+after voting for a replacement. Record the revision and test totals separately
+from the 7.5.2 result.
+
 | Status | Test | Expected result |
 | --- | --- | --- |
 | [ ] | 7.5.1 Check PDA derivation, binary fixtures, replay across deployments, networks, actions and validator versions, rent and cleanup. | Implementations agree on bytes and identities. Foreign approvals fail. Cleanup preserves active evidence and terminal replay protection. |

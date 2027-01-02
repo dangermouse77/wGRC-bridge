@@ -25,7 +25,7 @@ function parts(proposal, length) {
 async function read(program, name, keys, commitment) {
   const accounts = await program.provider.connection.getMultipleAccountsInfo(keys, commitment);
   return accounts.map(info => {
-    if (!info) return null;
+    if (!info || (info.data.length === 0 && info.owner.equals(SystemProgram.programId))) return null;
     assert.ok(info.owner.equals(program.programId), "Foreign account");
     const record = program.coder.accounts.decode(name, info.data);
     assert.equal(info.data.length, program.account[name].size);
@@ -151,7 +151,7 @@ async function main() {
   console.log(JSON.stringify({ ...checked.report, file: output }));
 }
 
-module.exports = { addresses, publish, download, discard };
+module.exports = { read, parts, addresses, publish, download, discard };
 if (require.main === module) main().catch(error => {
   console.error(error.message);
   process.exitCode = 1;

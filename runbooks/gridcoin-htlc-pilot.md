@@ -798,6 +798,15 @@ and sealed immutability before the existing quorum binding race. Expect
 The operator observed that milestone on `solchaintest1` at `461ff4c`
 with `--slot-time 1000`. All five coordination tests and the full
 integration suite passed.
+For 7.5.3 rebuild the IDL and v0 program before deploying to a fresh
+ledger. Run `node --test tests/coordination.cjs` and
+`cargo test -p wgrc-bridge coordination::tests` before the integration run.
+Expect `Asynchronous withdrawal votes and atomic reserve input locks passed`
+followed by the binding, burn and recovery milestones. The test submits
+separate validator transactions, rejects split and duplicate votes, changes
+a vote, races two swaps for one input and checks rollback before retrying
+with a new proposal. No Gridcoin wallet or manual file transfer is required.
+
 The live Gridcoin inspection and cross-host discovery require a separate
 Devnet rehearsal after deployment.
 

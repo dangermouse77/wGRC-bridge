@@ -10,6 +10,21 @@ const ED25519: Pubkey = Pubkey::from_str_const("Ed25519SigVerify1111111111111111
 // 48, 16, 112. All three instruction indices must point to self (0xffff).
 const HEADER: [u8; 16] = hex!("01003000ffff1000ffff70002000ffff");
 
+// The transaction also requires the validator as a signer, so a previously
+// published detached signature cannot be replayed to replace its current vote.
+pub(super) fn vote_signature(
+    instructions: &AccountInfo<'_>, validator: Pubkey, digest: [u8; 32],
+) -> Result<[u8; 64]> {
+    let current = usize::from(load_current_index_checked(instructions)?);
+    require!(current > 0, BridgeError::InvalidQuorum);
+    let ix = load_instruction_at_checked(current - 1, instructions)?;
+    let data = ix.data;
+    require!(ix.program_id == ED25519 && ix.accounts.is_empty() && data.len() == 144
+        && data[..16] == HEADER && data[16..48] == validator.to_bytes()
+        && data[112..] == digest, BridgeError::InvalidQuorum);
+    Ok(data[48..112].try_into().unwrap())
+}
+
 pub(super) fn verify(
     set: &ValidatorSet,
     mint: Pubkey,

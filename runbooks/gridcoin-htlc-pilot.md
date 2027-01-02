@@ -806,6 +806,9 @@ followed by the binding, burn and recovery milestones. The test submits
 separate validator transactions, rejects split and duplicate votes, changes
 a vote, races two swaps for one input and checks rollback before retrying
 with a new proposal. No Gridcoin wallet or manual file transfer is required.
+The operator observed the milestone on `solchaintest1` at `f2c21c8`.
+The seven JavaScript coordination tests, three Rust coordination tests
+and full integration suite passed.
 
 The live Gridcoin inspection and cross-host discovery require a separate
 Devnet rehearsal after deployment.

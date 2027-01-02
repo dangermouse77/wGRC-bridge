@@ -1008,8 +1008,8 @@ auditing and recovery.
   at `461ff4c`. The live Devnet rehearsal is pending.
 - [x] **7.5.3** Implement [asynchronous withdrawal approvals](docs/coordination.md#asynchronous-withdrawal-approvals).
   Two current votes from distinct configured validators authorize one sealed
-  proposal per swap. Binding reserves every input atomically. Surfpool and
-  Devnet validation are pending.
+  proposal per swap. Binding reserves every input atomically. Offline Surfpool
+  validation passed at `f2c21c8`. Devnet validation is pending.
 - [ ] **7.5.4** Publish and verify Gridcoin multisig signing contributions
   only after the funding authorization is finalized.
 - [ ] **7.5.5** Let any validator assemble, verify, broadcast and track funding.

@@ -1002,18 +1002,20 @@ passed the existing funding, settlement and recovery checks. See the
 [Surfpool publication test](runbooks/gridcoin-htlc-pilot.md#public-proposal-rehearsal).
 Record the finalized proposal PDA and digest during the subsequent Devnet run.
 
-Phase 7.5.3 awaits a fresh build and [offline rehearsal](runbooks/gridcoin-htlc-pilot.md#public-proposal-rehearsal).
-Check the asynchronous vote milestone, one winning binding per shared
+Phase 7.5.3 passed the [offline Surfpool rehearsal](runbooks/gridcoin-htlc-pilot.md#public-proposal-rehearsal)
+on `solchaintest1` at `f2c21c8`. All seven JavaScript coordination tests and
+all three Rust coordination tests passed. The v0 program deployed and
+`npm test` passed with one integration test and zero failures in 544.9 seconds.
+The suite verified asynchronous votes, exclusive reservation of a shared
 outpoint, rollback of the losing swap's first lock, and successful binding
-after voting for a replacement. Record the revision and test totals separately
-from the 7.5.2 result.
+after voting for a replacement. Live Devnet validation is pending.
 
 | Status | Test | Expected result |
 | --- | --- | --- |
 | [ ] | 7.5.1 Check PDA derivation, binary fixtures, replay across deployments, networks, actions and validator versions, rent and cleanup. | Implementations agree on bytes and identities. Foreign approvals fail. Cleanup preserves active evidence and terminal replay protection. |
 | [x] | 7.5.2 Verify proposal publication and retrieval on offline Surfpool. Exercise incomplete and corrupt drafts, cleanup and a two-chunk upload. | A separate reader reconstructs the exact sealed bytes before binding. |
 | [ ] | 7.5.2 Rehearse publication and discovery across Devnet validators with Gridcoin Testnet inspection. | Each validator independently verifies the exact unsigned transaction and proposal digest. |
-| [ ] | 7.5.3 Deliver votes asynchronously. Split votes, retry, race two proposals for one swap and two swaps for one input. | Two distinct matching votes bind exactly once. Duplicate, stale and foreign votes add no weight. An input cannot be bound twice. |
+| [x] | 7.5.3 Deliver votes asynchronously on offline Surfpool. Split votes, retry, race two proposals for one swap and two swaps for one input. | Two distinct matching votes bind exactly once. Duplicate, stale and foreign votes add no weight. An input cannot be bound twice. |
 | [ ] | 7.5.4 Try signing before finality, altering outputs, publishing malformed signatures and repeating a signer. | Honest wallets sign only finalized terms. Two valid reserve signers can finish despite a bad contribution. |
 | [ ] | 7.5.5 Interrupt assembly and broadcast, lose the RPC response and delay publication of a complete transaction. | Another worker checks Gridcoin for the actual spend and retries safely. Expiry alone never releases a signed input. Only one payment confirms. |
 | [ ] | 7.5.6 Exercise confirmed refund and conflicting spend evidence. Try missing evidence, a confirmed claim, early recovery and funding votes reused as recovery votes. | Only valid reserve evidence and a fresh recovery quorum permit return at or after T1. Settlement and recovery are mutually exclusive. |

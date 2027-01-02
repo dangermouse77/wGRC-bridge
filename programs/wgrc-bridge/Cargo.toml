@@ -25,3 +25,7 @@ bs58 = { version = "0.5.1", features = ["check"] }
 hex-literal = "0.4"
 solana-instructions-sysvar = "3"
 solana-sha256-hasher = "3"
+
+[lints.rust]
+# Anchor's heap and panic macros check this SBF target during host tests.
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(target_os, values("solana"))'] }

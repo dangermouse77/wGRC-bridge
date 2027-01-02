@@ -890,7 +890,7 @@ approved the same recovery digest and the owner recovered 0.1 wGRC.
 The vault closed, the owner held 668.9 wGRC again and supply stayed at
 8,757,690,000,000 base units. All three nodes verified 0.797 GRC in change
 and 0.099 GRC in the refund. The two fees totaled 0.002 GRC. Live failover,
-the late claim race and independent third-party settlement remain open.
+the refund-wins race and independent third-party settlement remain open.
 
 Run `node --test tests/withdrawal-history.cjs` for simulated historical
 reserve checks. Coverage includes 6,801 confirmations, checkpoint reuse,
@@ -979,7 +979,8 @@ closes the vault, and retains the swap record to prevent hash reuse.
 | [ ] | Have coordinators with independent databases propose different reserve inputs for the same withdrawal. Interrupt the active coordinator after signing and separately after broadcast but before recording success. | At most one funding proposal acquires quorum. Recovery finds the transaction by txid or rebroadcasts the same persisted signed bytes. Only one HTLC is funded and the escrow settles at most once. |
 | [x] | [Withdrawal 003](runbooks/gridcoin-htlc-pilot.md#withdrawal-003-unfunded-refund), unfunded expiry | After T1 the owner recovered all 10,000,000 base units. Supply remained 8,757,690,000,000 base units and the vault closed. The client rejected early and duplicate attempts. |
 | [x] | [Withdrawal 004](runbooks/gridcoin-htlc-pilot.md#withdrawal-004-funded-refund), funded without claim | The reserve received the refund after T2. Quorum recovery returned the entire vault after T1 with zero expiry fee. |
-| [ ] | Race a late claim against the Gridcoin refund. | The race is resolved from the confirmed Gridcoin spend. A confirmed claim settles the escrow, and a confirmed refund allows the escrow expiry path. No case both releases a withdrawal refund and settles the same escrow. |
+| [x] | [Withdrawal 005](runbooks/gridcoin-htlc-pilot.md#withdrawal-005-late-claim), post-T2 claim wins | The claim spent the HTLC and paid 0.099 GRC. Gridcoin rejected the refund. Solana finalized settlement, closed the vault and burned 10,000,000 base units. |
+| [ ] | Confirm a refund while testing a competing late claim. | Verify the actual Gridcoin winner and exercise quorum recovery. Test how exposure of the losing claim's preimage affects settlement before recovery. |
 
 #### 7.5 — Decentralized validator coordination
 

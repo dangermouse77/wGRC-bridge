@@ -985,8 +985,11 @@ The operator must verify the Gridcoin claim separately.
 - [ ] At or after `T1`, refund wGRC less a small published expiry fee when
   no funding proposal was authorized, or quorum confirms that the authorized
   Gridcoin funding was refunded to the reserve or can no longer confirm.
-  Specify fee accounting and test a late Gridcoin claim racing the refund,
-  including settlement after `T1`. See the [withdrawal expiry rules](docs/swap-timing.md#withdrawal-expiry).
+  Specify fee accounting and test the refund-wins outcome with a competing
+  claim. See the [withdrawal expiry rules](docs/swap-timing.md#withdrawal-expiry).
+- [x] In the post-T2 claim-wins run, the Gridcoin claim paid 0.099 GRC, the
+  refund was rejected and Solana burned 0.1 wGRC. See the
+  [Withdrawal 005 record](runbooks/gridcoin-htlc-pilot.md#withdrawal-005-late-claim).
 
 #### 7.5 — Decentralized validator coordination
 

@@ -738,6 +738,34 @@ The wallet-based status report showed zero because its `listunspent` view
 omitted the multisig outputs. These checks cover only the selected outputs.
 The pilot remains undercollateralized.
 
+## Withdrawal 005 late claim
+
+In the post-T2 claim-wins rehearsal, Gridcoin confirmed the claim and rejected
+the refund attempt with RPC error `-25` and no refund txid. The error text
+alone does not identify the reason for the initial rejection. Both nodes
+reported the same claim block at 8 and 9 confirmations.
+
+| Evidence | Value |
+| --- | --- |
+| HTLC funding outpoint | `126dc6a664da1b985afdcb596f274e519a7c765a07696735046ba2228f5e6a08:0` |
+| Reserve change at funding output 1 | 0.696 GRC |
+| Gridcoin claim | `cbe2805d228adbb7f8252e4c6c07dda1a65149c523a278dc5c27f19f34a0646c` |
+| Claim block | `e1a46d4c68e4812ee838a38cbe0e3bd66086bc8eee4df9c20d1fda9f140cdedd` |
+| Claim payout at output 0 | 0.099 GRC to `n4ADryZMHK3VGaaAWQ46AKtGJ3HQNLDMWn` |
+| Solana swap | `82ij5hJpkFpPizdcTBfERJzF7WJfijFaCkgsadNeEANM` |
+| Devnet settlement | `3zFmie3T9kAruxq8YzzGS3Fx4SQeNjCZqEZYFxwZD4aKN2nH9vj59c6qaf6VMoQZoi1hC9xh4WLCsP2442GsCMAy` |
+| Closed vault | `9A6bn5SQWe8cXfhBkuad4VoJEpnPDdBfJdNwaCKuxPUR` |
+
+The operator extracted the preimage from the confirmed claim. Solana finalized
+the swap as `settled` and burned 0.1 wGRC. Supply fell from 87,576.9 to
+87,576.8 wGRC. The finalized vault lookup returned `AccountNotFound`,
+as expected after closure.
+
+This run verifies the claim-wins workflow. The operator verified the confirmed
+Gridcoin spend before settling. The current Solana instruction checks the
+preimage and the escrow state. The refund-wins case with a competing claim
+and possible preimage exposure remains open.
+
 ## Withdrawal rehearsals
 
 The [offline Surfpool run](../VALIDATION.md#74--withdrawals) at `48bed99`
@@ -750,6 +778,8 @@ signing RPCs on the assigned Testnet nodes.
 | Successful claim | [Passed on 30 December 2026](#withdrawal-002-live-settlement) |
 | No funding authorization | [Passed on 31 December 2026](#withdrawal-003-unfunded-refund) |
 | Funded without claim | [Passed on 1 January 2027](#withdrawal-004-funded-refund) |
+| Post-T2 late claim wins | [Passed in Withdrawal 005](#withdrawal-005-late-claim) |
+| Refund wins against a competing late claim | Pending |
 
 If an authorized transaction has an unknown outcome, keep the escrow locked.
 Record the confirmed spend before choosing settlement or recovery. The pilot

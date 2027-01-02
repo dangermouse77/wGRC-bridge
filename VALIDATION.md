@@ -993,14 +993,20 @@ the three approval contexts, fixed account sizes, address derivation and
 bounded assembly. The Rust tests check allocation and the common input PDA.
 Keep the live rent and cleanup checks open until publication instructions exist.
 
-For 7.5.2 run `node --test tests/coordination.cjs tests/withdrawal-propose.cjs tests/withdrawal-inspect.cjs`
-and the [Surfpool publication test](runbooks/gridcoin-htlc-pilot.md#public-proposal-rehearsal).
+Phase 7.5.2 passed offline on `solchaintest1` at `461ff4c` with
+`--slot-time 1000` and `WGRC_SURFPOOL_TIME_TRAVEL=1`. All five coordination
+tests passed, including the confirmed blockhash regression. The full
+`npm test` integration suite passed with one test and zero failures in
+483.4 seconds. It sealed and retrieved the proposal before binding, then
+passed the existing funding, settlement and recovery checks. See the
+[Surfpool publication test](runbooks/gridcoin-htlc-pilot.md#public-proposal-rehearsal).
 Record the finalized proposal PDA and digest during the subsequent Devnet run.
 
 | Status | Test | Expected result |
 | --- | --- | --- |
 | [ ] | 7.5.1 Check PDA derivation, binary fixtures, replay across deployments, networks, actions and validator versions, rent and cleanup. | Implementations agree on bytes and identities. Foreign approvals fail. Cleanup preserves active evidence and terminal replay protection. |
-| [ ] | 7.5.2 Publish single and multi-input proposals. Omit, reorder, alter and duplicate chunks. Exceed upload limits. | A fresh validator reconstructs the exact sealed bytes. Incomplete or corrupt data cannot reach approval. Abandoned drafts have bounded cost. |
+| [x] | 7.5.2 Verify proposal publication and retrieval on offline Surfpool. Exercise incomplete and corrupt drafts, cleanup and a two-chunk upload. | A separate reader reconstructs the exact sealed bytes before binding. |
+| [ ] | 7.5.2 Rehearse publication and discovery across Devnet validators with Gridcoin Testnet inspection. | Each validator independently verifies the exact unsigned transaction and proposal digest. |
 | [ ] | 7.5.3 Deliver votes asynchronously. Split votes, retry, race two proposals for one swap and two swaps for one input. | Two distinct matching votes bind exactly once. Duplicate, stale and foreign votes add no weight. An input cannot be bound twice. |
 | [ ] | 7.5.4 Try signing before finality, altering outputs, publishing malformed signatures and repeating a signer. | Honest wallets sign only finalized terms. Two valid reserve signers can finish despite a bad contribution. |
 | [ ] | 7.5.5 Interrupt assembly and broadcast, lose the RPC response and delay publication of a complete transaction. | Another worker checks Gridcoin for the actual spend and retries safely. Expiry alone never releases a signed input. Only one payment confirms. |

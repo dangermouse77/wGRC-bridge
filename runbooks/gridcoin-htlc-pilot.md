@@ -795,6 +795,9 @@ It exercises unauthorized publication, incomplete and corrupt uploads,
 draft cleanup, two-chunk publication, a separate read-only client, retry
 and sealed immutability before the existing quorum binding race. Expect
 `Public withdrawal proposal sealed, retrieved and verified before binding`.
+The operator observed that milestone on `solchaintest1` at `461ff4c`
+with `--slot-time 1000`. All five coordination tests and the full
+integration suite passed.
 The live Gridcoin inspection and cross-host discovery require a separate
 Devnet rehearsal after deployment.
 

@@ -13,7 +13,9 @@ What cannot be removed. Gridcoin cannot read Solana, and a Solana program cannot
 
 ## Decentralized validator coordination
 
-[Phase 7.5](README.md#75--decentralized-validator-coordination) is a proposal.
+[Phase 7.5](README.md#75--decentralized-validator-coordination) starts with the
+[versioned account layouts and lifecycle](docs/coordination.md). Subsequent
+steps implement publication, verification and autonomous workers.
 Solana carries public requests, approvals and signing contributions. Gridcoin
 enforces reserve spending and records funding, claims and refunds. Each operator
 checks both chains independently. A Solana record of a Gridcoin txid is a
@@ -35,6 +37,7 @@ binary encodings and test vectors before implementing the instructions.
 | `ReserveSignature` | Bound proposal, reserve signer and input or signing round. Store the contribution and its relationship to the authorized bytes. |
 | `RecoveryProposal` | Swap and evidence digest. Include the original binding, evidence kind and relevant funding and spend txids. |
 | `RecoveryApproval` | Swap, version and validator. Record the approved recovery digest separately from funding votes. |
+| `CoordinationChunk` | Parent proposal or signature account and chunk index. Holds up to 512 bytes. |
 
 The existing funding commitment alone cannot supply the unsigned bytes to a
 new validator. For proposals too large for one transaction, use bounded,

@@ -11,6 +11,7 @@ const WGRC_DECIMALS: u8 = 8;
 const INITIAL_MAX_SUPPLY: u64 = 2_000_000 * 100_000_000;
 const MAX_GRIDCOIN_ADDRESS_LEN: usize = 35;
 mod quorum;
+pub mod coordination;
 const WITHDRAWAL_REFUND_KEY: [u8; 33] = hex_literal::hex!("03affd5aa2208d830b72eb54f2bbbeeef7e87153ea05e035721f2722bb67bbac29");
 
 #[program]

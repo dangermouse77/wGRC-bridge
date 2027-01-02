@@ -987,6 +987,12 @@ closes the vault, and retains the swap record to prevent hash reuse.
 These are planned tests for the [coordination protocol](DESIGN-MULTI-OPERATOR.md#decentralized-validator-coordination).
 The manual pilot results above establish the individual swap paths only.
 
+For 7.5.1 run `node --test tests/coordination.cjs` and
+`cargo test -p wgrc-bridge coordination::tests`. The client fixtures cover
+the three approval contexts, fixed account sizes, address derivation and
+bounded assembly. The Rust tests check allocation and the common input PDA.
+Keep the live rent and cleanup checks open until publication instructions exist.
+
 | Status | Test | Expected result |
 | --- | --- | --- |
 | [ ] | 7.5.1 Check PDA derivation, binary fixtures, replay across deployments, networks, actions and validator versions, rent and cleanup. | Implementations agree on bytes and identities. Foreign approvals fail. Cleanup preserves active evidence and terminal replay protection. |

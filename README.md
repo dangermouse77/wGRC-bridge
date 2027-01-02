@@ -993,14 +993,14 @@ The operator must verify the Gridcoin claim separately.
 
 #### 7.5 — Decentralized validator coordination
 
-**Proposed.** Replace the pilot's manual JSON transfers with public Solana
+**In progress.** Replace the pilot's manual JSON transfers with public Solana
 accounts and native Gridcoin transactions. Each operator uses its own
 database, keys, Gridcoin node and Solana RPC. Validators must be able to
 complete swaps without knowing one another's IP addresses or sharing a
 server, filesystem, database or wallet RPC. Local files may still support
 auditing and recovery.
 
-- [ ] **7.5.1** Define the [coordination protocol and account layouts](DESIGN-MULTI-OPERATOR.md#decentralized-validator-coordination).
+- [x] **7.5.1** Define the [coordination protocol and account layouts](docs/coordination.md).
   Specify identities, size limits, rent, expiry, cleanup and replay protection.
 - [ ] **7.5.2** Publish unsigned withdrawal funding proposals on Solana.
   Make the exact transaction bytes available for independent inspection.

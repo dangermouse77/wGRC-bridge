@@ -1,0 +1,96 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { createHash } = require("node:crypto");
+const { PublicKey } = require("@solana/web3.js");
+const { payload } = require("../scripts/deposit-approval.cjs");
+const { withdrawalPayload, refundKey } = require("../scripts/withdrawal-inspect.cjs");
+const { recoveryPayload } = require("../scripts/withdrawal-recover.cjs");
+const { encodeAccount, proposalIdentity, reserveInput, reserveSignature, chunkAddress, assemble }
+  = require("../scripts/coordination.cjs");
+
+const hash = bytes => createHash("sha256").update(bytes).digest();
+const program = new PublicKey("AvqkRykFXfx31fDYnJq7kPkNpgiMA6LbknavHMvjz3Zy");
+const derive = (...seeds) => PublicKey.findProgramAddressSync(seeds, program)[0];
+const key = Buffer.alloc(32, 1);
+const swap = derive(Buffer.from("swap"), key);
+const deployment = {
+  genesis: new PublicKey("EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG").toBuffer(),
+  program: program.toBuffer(), bridge: derive(Buffer.from("bridge")).toBuffer(),
+  mint: derive(Buffer.from("mint")).toBuffer(), version: 1n, recipient: key,
+};
+const terms = {
+  deployment, owner: key, secretHash: key.toString("hex"), amountBaseUnits: "10000000",
+  t1: 64800, t2: 43200, claimKey: "02" + "03".repeat(32), refundKey,
+  txid: "04".repeat(32), vout: 1, scriptHash: "05".repeat(32),
+};
+const deposit = payload(terms, deployment);
+const funding = withdrawalPayload(terms, swap.toBuffer(), terms.scriptHash, { index: 0, commitment: key });
+const recovery = recoveryPayload(funding, terms.txid, "06".repeat(32));
+const common = { version: 1, payer: key };
+
+test("v1 coordination addresses and approval context", () => {
+  const identities = [deposit, funding, recovery].map((bytes, i) => {
+    const result = proposalIdentity(bytes, i + 1, 1n, swap);
+    for (const offset of [0, 9, 11, 12, 44, 76, 108, 140, 172, 180]) {
+      const invalid = Buffer.from(bytes);
+      invalid[offset] ^= 1;
+      assert.throws(() => proposalIdentity(invalid, i + 1, 1n, swap));
+    }
+    return result;
+  });
+  const voter = new PublicKey(key);
+  assert.equal(new Set(identities.map(id => String(id.vote(voter)))).size, 3);
+  const alternative = Buffer.from(funding);
+  alternative[443] ^= 1;
+  const other = proposalIdentity(alternative, 2, 1n, swap);
+  assert.ok(!other.proposal.equals(identities[1].proposal));
+  assert.ok(other.vote(voter).equals(identities[1].vote(voter)));
+  assert.ok(!other.vote(voter).equals(other.vote(program)));
+  assert.ok(!reserveSignature(other.proposal, voter).equals(reserveSignature(other.proposal, program)));
+  assert.ok(!reserveInput(terms.txid, 0).equals(reserveInput(terms.txid, 1)));
+  assert.equal(String(identities[1].proposal), "99MaNFs7vYAuJ3srHf8bBLbqhKsgD8MTVGBeFAkBWM47");
+  assert.equal(String(reserveInput(terms.txid, 1)), "3q3xD5eSfXjRJ8LzLaUhxKiP6QXphDti4xz7zvHVLwjz");
+});
+
+test("Anchor discriminator and fixed account allocations", () => {
+  const vote = { proposal: key, validator: key, signature: Buffer.alloc(64) };
+  const upload = { length: 513, received: 3, sealed: true };
+  const cases = [
+    ["DepositProposal", { payload: deposit, proof: vote.signature }, 517],
+    ["WithdrawalProposal", { proposer: key, payload: funding, createdAt: 1n, ...upload }, 529],
+    ["RecoveryProposal", { payload: recovery }, 350],
+    ["ProposalApproval", vote, 169], ["RecoveryApproval", vote, 169],
+    ["ReserveInput", { txid: key, vout: 1, funding: key }, 109],
+    ["ReserveSignature", { proposal: key, validator: key, commitment: key, ...upload }, 141],
+    ["CoordinationChunk", { parent: key, index: 0, data: Buffer.alloc(512) }, 586],
+  ];
+  for (const [name, fields, size] of cases) {
+    const record = { ...common, ...fields };
+    const bytes = encodeAccount(name, record);
+    assert.equal(bytes.length, size);
+    assert.deepEqual(bytes.subarray(0, 8), hash("account:" + name).subarray(0, 8));
+    assert.throws(() => encodeAccount(name, { ...record, version: 2 }));
+    assert.throws(() => encodeAccount(name, { ...record, secret: key }));
+  }
+});
+
+test("chunk boundaries, canonical order, missing, duplicate and corrupt data", () => {
+  for (const length of [1, 512, 513, 4096]) {
+    const bytes = Buffer.alloc(length, 7);
+    const chunks = Array.from({ length: Math.ceil(length / 512) }, (_, index) => {
+      const data = Buffer.alloc(512);
+      bytes.copy(data, 0, index * 512);
+      return { ...common, parent: key, index, data };
+    });
+    const parent = new PublicKey(key);
+    const check = parts => assemble(parent, length, hash(bytes), parts);
+    assert.deepEqual(check(chunks.reverse()), bytes);
+    assert.throws(() => check(chunks.slice(1)));
+    if (length > 512) assert.throws(() => check(chunks.map(() => chunks[0])));
+    assert.throws(() => check([{ ...chunks[0], parent: program.toBuffer() }, ...chunks.slice(1)]));
+    chunks[0].data[511] ^= 1;
+    assert.throws(() => check(chunks));
+  }
+  assert.throws(() => chunkAddress(swap, 8));
+  assert.throws(() => assemble(swap, 4097, key, []));
+});

@@ -623,9 +623,41 @@ test("mints wGRC once per deposit ID, locks and settles withdrawals, and refunds
   assert.deepEqual(tally.matching, validators.slice(0, 2).map(String));
   assert.deepEqual(tally.other, []);
   await assert.rejects(bind(candidate, [2]), /InvalidUpload/);
+  const { upload: contribute, collect } = require("../scripts/withdrawal-contribute.cjs");
+  const fixture = require("./reserve-fixture.cjs").reserveFixture(wire);
+  const publishPartial = (key, bytes, target = published) =>
+    contribute(program, key, second.swap, target, bytes, "confirmed");
+  const partialA = fixture.partial(0);
+  await assert.rejects(publishPartial(attesters[0], partialA), /AccountNotInitialized/);
   const race = await Promise.allSettled([bind(candidate, [1]), bind(competing, [2])]);
   if (race[0].status === "rejected") throw race[0].reason;
   assert.equal(race[1].status, "rejected");
+  await connection.confirmTransaction(race[0].value, "finalized");
+  await assert.rejects(publishPartial(relay, partialA), /Unauthorized/);
+  await assert.rejects(publishPartial(attesters[0], partialA,
+    proposalIdentity(competing, 2, 1n, second.swap).proposal), /InvalidUpload/);
+  // Simulate interruption after the first chunk. Resume from the public bitmap.
+  const { reserveSignature } = require("../scripts/coordination.cjs");
+  const parent = reserveSignature(published, validators[0]);
+  const paid = { payer: admin, bridge, swap: second.swap, proposal: published,
+    validator: validators[0], contribution: parent, systemProgram: SystemProgram.programId };
+  await program.methods.beginReserveSignature(hashSecret(partialA), partialA.length)
+    .accountsStrict({ ...paid, validatorSet, funding: fundingPda(second.swap) })
+    .signers([attesters[0]]).rpc();
+  await program.methods.writeReserveChunk(0, partialA.subarray(0, 512))
+    .accountsStrict({ ...paid, chunk: chunkAddress(parent, 0) }).signers([attesters[0]]).rpc();
+  const contribution = await publishPartial(attesters[0], partialA);
+  assert.ok((await publishPartial(attesters[0], partialA)).equals(contribution));
+  await assert.rejects(publishPartial(attesters[0], fixture.partial(1)), /Conflicting sealed/);
+  // A dishonest operator republishes the first signature in its own slot.
+  await publishPartial(attesters[1], partialA);
+  const contributions = () => collect(reader, published, validators, wire, fixture.redeem, "confirmed");
+  assert.deepEqual(await contributions(), { valid: [String(validators[0])], rejected: [String(validators[1])] });
+  await publishPartial(attesters[2], fixture.partial(2));
+  assert.deepEqual(await contributions(), {
+    valid: [String(validators[0]), String(validators[2])], rejected: [String(validators[1])],
+  });
+  console.log("Public Gridcoin reserve contributions verified for two distinct signers");
   const winner = candidate;
   const recorded = await program.account.withdrawalFunding.fetch(fundingPda(second.swap), "confirmed");
   assert.ok(recorded.swap.equals(second.swap));

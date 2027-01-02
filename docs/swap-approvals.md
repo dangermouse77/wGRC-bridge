@@ -1,7 +1,8 @@
 # HTLC swap approvals v1
 
 Withdrawal proposals and funding votes now use [Solana accounts](coordination.md).
-Gridcoin signing contributions, recovery and deposits still use pilot files.
+Use [public signing contributions](coordination.md#public-reserve-contributions) for Phase 7.5.4.
+Recovery and deposits still use pilot files.
 Keep the approval payloads distinct from the transport encoding. Any change
 to signed bytes requires an explicit version and new compatibility tests.
 Solana attester votes and Gridcoin reserve signatures enforce separate
@@ -157,6 +158,8 @@ detached signatures. The local `withdrawal-bind.cjs check PROPOSAL` command
 still checks a file against the finalized binding during the funding window.
 
 ## Reserve signing and funding
+
+The following sequential file workflow applies to the Phase 7.4 pilot.
 
 The coordinator passes the same proposal to two independent reserve wallets
 after the authorization finalizes. Each signer repeats proposal inspection,

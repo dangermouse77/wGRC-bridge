@@ -6,7 +6,7 @@ const { bridgeRpc } = require("./bridge-rpc-config.cjs");
 const { testnetRpc } = require("./gridcoin-deposit.cjs");
 const { save } = require("./htlc-deposit.cjs");
 
-function unsignedBytes(hex, inputCount, redeemScript) {
+function unsignedBytes(hex, inputCount, redeemScript, signatures = []) {
   assert.match(hex, /^(?:[a-f0-9]{2})+$/);
   const bytes = Buffer.from(hex, "hex");
   let cursor = 8; // Gridcoin version and transaction time.
@@ -38,6 +38,7 @@ function unsignedBytes(hex, inputCount, redeemScript) {
       }
       assert.equal(pushes.pop()?.toString("hex"), redeemScript, "Wrong reserve redeem script");
       assert.ok(pushes.filter(push => push.length).length >= 1 && pushes.length <= 2);
+      signatures.push(pushes.filter(push => push.length));
       for (const push of pushes.filter(push => push.length)) {
         assert.equal(push.at(-1), 1, "Reserve signatures must use SIGHASH_ALL");
       }

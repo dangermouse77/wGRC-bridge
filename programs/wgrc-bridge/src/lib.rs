@@ -14,7 +14,7 @@ mod quorum;
 pub mod coordination;
 const WITHDRAWAL_REFUND_KEY: [u8; 33] = hex_literal::hex!("03affd5aa2208d830b72eb54f2bbbeeef7e87153ea05e035721f2722bb67bbac29");
 
-use coordination::{CoordinationChunk, ProposalApproval, ReserveInput, WithdrawalProposal};
+use coordination::{CoordinationChunk, ProposalApproval, ReserveInput, ReserveSignature, WithdrawalProposal};
 
 fn funding_payload(
     swap: &Account<WithdrawalEscrow>, bridge: Pubkey, mint: Pubkey,
@@ -53,24 +53,28 @@ fn funding_payload(
 }
 
 fn proposal_bytes(p: &Account<WithdrawalProposal>, chunks: &[AccountInfo]) -> Result<Vec<u8>> {
-    let length = usize::from(p.length);
+    upload_bytes(p.key(), p.length, p.received, &p.payload[412..], chunks)
+}
+
+fn upload_bytes(parent: Pubkey, length: u16, received: u8, commitment: &[u8], chunks: &[AccountInfo]) -> Result<Vec<u8>> {
+    let length = usize::from(length);
     let count = length.div_ceil(coordination::CHUNK_BYTES);
     require!(count == chunks.len()
-        && u16::from(p.received) == (1u16 << count) - 1, BridgeError::InvalidUpload);
+        && u16::from(received) == (1u16 << count) - 1, BridgeError::InvalidUpload);
     let mut raw = Vec::with_capacity(length);
     for (i, info) in chunks.iter().enumerate() {
         let expected = Pubkey::find_program_address(
-            &[coordination::CHUNK, p.key().as_ref(), &[i as u8]], &crate::ID).0;
+            &[coordination::CHUNK, parent.as_ref(), &[i as u8]], &crate::ID).0;
         require_keys_eq!(info.key(), expected, BridgeError::InvalidUpload);
         require_keys_eq!(*info.owner, crate::ID, BridgeError::InvalidUpload);
         let chunk = CoordinationChunk::try_deserialize(&mut &info.try_borrow_data()?[..])?;
-        require!(chunk.parent == p.key() && chunk.index as usize == i
+        require!(chunk.parent == parent && chunk.index as usize == i
             && chunk.version == coordination::VERSION, BridgeError::InvalidUpload);
         let size = (length - raw.len()).min(coordination::CHUNK_BYTES);
         require!(chunk.data[size..].iter().all(|b| *b == 0), BridgeError::InvalidUpload);
         raw.extend_from_slice(&chunk.data[..size]);
     }
-    require!(solana_sha256_hasher::hash(&raw).to_bytes()[..] == p.payload[412..],
+    require!(solana_sha256_hasher::hash(&raw).to_bytes()[..] == *commitment,
         BridgeError::InvalidUpload);
     Ok(raw)
 }
@@ -240,6 +244,48 @@ pub mod wgrc_bridge {
             script_hash,
             vout,
         });
+        Ok(())
+    }
+
+    pub fn begin_reserve_signature(
+        ctx: Context<BeginReserveSignature>, commitment: [u8; 32], length: u16,
+    ) -> Result<()> {
+        let a = ctx.accounts;
+        a.proposal.check_vote_target(a.swap.key(), a.validator_set.version)?;
+        require!(a.funding.digest == solana_sha256_hasher::hash(&a.proposal.payload).to_bytes(),
+            BridgeError::InvalidUpload);
+        require!(length > a.proposal.length && usize::from(length) <= coordination::CHUNK_BYTES * coordination::MAX_CHUNKS,
+            BridgeError::InvalidUpload);
+        a.contribution.set_inner(ReserveSignature {
+            version: coordination::VERSION, payer: a.payer.key(), validator: a.validator.key(),
+            proposal: a.proposal.key(), commitment, length, received: 0, sealed: false,
+        });
+        Ok(())
+    }
+
+    pub fn write_reserve_chunk(ctx: Context<WriteReserveChunk>, index: u8, data: Vec<u8>) -> Result<()> {
+        let a = ctx.accounts;
+        a.proposal.check_vote_target(a.swap.key(), a.swap.validator_version)?;
+        let record = &mut a.contribution;
+        let offset = usize::from(index) * coordination::CHUNK_BYTES;
+        let size = usize::from(record.length).saturating_sub(offset).min(coordination::CHUNK_BYTES);
+        require!(!record.sealed && size > 0 && data.len() == size, BridgeError::InvalidUpload);
+        let mut padded = [0; coordination::CHUNK_BYTES];
+        padded[..size].copy_from_slice(&data);
+        a.chunk.set_inner(CoordinationChunk {
+            version: coordination::VERSION, payer: record.payer, parent: record.key(), index, data: padded,
+        });
+        record.received |= 1u8 << index;
+        Ok(())
+    }
+
+    pub fn seal_reserve_signature(ctx: Context<SealReserveSignature>) -> Result<()> {
+        let a = ctx.accounts;
+        a.proposal.check_vote_target(a.swap.key(), a.swap.validator_version)?;
+        let record = &mut a.contribution;
+        require!(!record.sealed, BridgeError::InvalidUpload);
+        upload_bytes(record.key(), record.length, record.received, &record.commitment, ctx.remaining_accounts)?;
+        record.sealed = true;
         Ok(())
     }
 
@@ -785,6 +831,62 @@ pub struct DiscardWithdrawalDraft<'info> {
     pub proposal: Account<'info, WithdrawalProposal>,
     #[account(mut, close = payer, has_one = proposal)]
     pub slot: Account<'info, WithdrawalUpload>,
+}
+
+#[derive(Accounts)]
+pub struct BeginReserveSignature<'info> {
+    #[account(mut)]
+    pub payer: Signer<'info>,
+    pub validator: Signer<'info>,
+    #[account(seeds = [b"bridge"], bump, constraint = !bridge.paused @ BridgeError::Paused)]
+    pub bridge: Account<'info, Bridge>,
+    #[account(seeds = [b"validator_set", bridge.key().as_ref()], bump, has_one = bridge,
+        constraint = validator_set.validators.contains(&validator.key()) @ BridgeError::Unauthorized)]
+    pub validator_set: Account<'info, ValidatorSet>,
+    #[account(seeds = [b"swap", swap.terms.secret_hash.as_ref()], bump,
+        constraint = swap.validator_version == validator_set.version @ BridgeError::InvalidValidatorSet,
+        constraint = swap.outcome == WithdrawalOutcome::Pending @ BridgeError::WithdrawalResolved)]
+    pub swap: Account<'info, WithdrawalEscrow>,
+    #[account(seeds = [b"withdrawal_funding", swap.key().as_ref()], bump, has_one = swap)]
+    pub funding: Account<'info, WithdrawalFunding>,
+    pub proposal: Box<Account<'info, WithdrawalProposal>>,
+    #[account(init, payer = payer, space = 8 + ReserveSignature::INIT_SPACE,
+        seeds = [b"signature_v1", proposal.key().as_ref(), validator.key().as_ref()], bump)]
+    pub contribution: Account<'info, ReserveSignature>,
+    pub system_program: Program<'info, System>,
+}
+
+#[derive(Accounts)]
+#[instruction(index: u8)]
+pub struct WriteReserveChunk<'info> {
+    #[account(mut)]
+    pub payer: Signer<'info>,
+    pub validator: Signer<'info>,
+    #[account(seeds = [b"bridge"], bump, constraint = !bridge.paused @ BridgeError::Paused)]
+    pub bridge: Account<'info, Bridge>,
+    #[account(seeds = [b"swap", swap.terms.secret_hash.as_ref()], bump,
+        constraint = swap.outcome == WithdrawalOutcome::Pending @ BridgeError::WithdrawalResolved)]
+    pub swap: Account<'info, WithdrawalEscrow>,
+    pub proposal: Box<Account<'info, WithdrawalProposal>>,
+    #[account(mut, has_one = validator, has_one = payer, has_one = proposal)]
+    pub contribution: Account<'info, ReserveSignature>,
+    #[account(init, payer = payer, space = 8 + CoordinationChunk::INIT_SPACE,
+        seeds = [b"chunk_v1", contribution.key().as_ref(), index.to_le_bytes().as_ref()], bump)]
+    pub chunk: Box<Account<'info, CoordinationChunk>>,
+    pub system_program: Program<'info, System>,
+}
+
+#[derive(Accounts)]
+pub struct SealReserveSignature<'info> {
+    pub validator: Signer<'info>,
+    #[account(seeds = [b"bridge"], bump, constraint = !bridge.paused @ BridgeError::Paused)]
+    pub bridge: Account<'info, Bridge>,
+    #[account(seeds = [b"swap", swap.terms.secret_hash.as_ref()], bump,
+        constraint = swap.outcome == WithdrawalOutcome::Pending @ BridgeError::WithdrawalResolved)]
+    pub swap: Account<'info, WithdrawalEscrow>,
+    pub proposal: Box<Account<'info, WithdrawalProposal>>,
+    #[account(mut, has_one = validator, has_one = proposal)]
+    pub contribution: Account<'info, ReserveSignature>,
 }
 
 #[derive(Accounts)]

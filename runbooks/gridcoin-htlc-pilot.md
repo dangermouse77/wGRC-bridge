@@ -813,6 +813,19 @@ and full integration suite passed.
 The live Gridcoin inspection and cross-host discovery require a separate
 Devnet rehearsal after deployment.
 
+## Public reserve signing rehearsal
+
+Run `node --test tests/withdrawal-contribute.cjs tests/withdrawal-fund.cjs`
+on solchaintest1. Rebuild the IDL and v0 program and deploy to a fresh
+offline Surfpool ledger as in the public proposal rehearsal. Run `npm test`
+with time travel enabled. Look for
+`Public Gridcoin reserve contributions verified for two distinct signers`.
+The suite uses synthetic Gridcoin bytes and local secp256k1 keys. It tests
+an absent binding, a competing proposal, an unauthorized publisher, a
+resumed two-chunk upload, retries and rejection of a copied signature.
+Confirm compatibility with actual Testnet wallet signatures separately
+using the [pilot client](../docs/coordination.md#public-reserve-contributions).
+
 ## Isolated validator rehearsal
 
 Planned for [Phase 7.5](../README.md#75--decentralized-validator-coordination)

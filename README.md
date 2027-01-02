@@ -1010,8 +1010,8 @@ auditing and recovery.
   Two current votes from distinct configured validators authorize one sealed
   proposal per swap. Binding reserves every input atomically. Offline Surfpool
   validation passed at `f2c21c8`. Devnet validation is pending.
-- [ ] **7.5.4** Publish and verify Gridcoin multisig signing contributions
-  only after the funding authorization is finalized.
+- [x] **7.5.4** Publish and verify [Gridcoin multisig contributions](docs/coordination.md#public-reserve-contributions)
+  after finalized funding authorization. Surfpool and live validation are pending.
 - [ ] **7.5.5** Let any validator assemble, verify, broadcast and track funding.
   Recover from an interrupted broadcast without creating a second payment.
 - [ ] **7.5.6** Publish withdrawal recovery evidence and collect separate

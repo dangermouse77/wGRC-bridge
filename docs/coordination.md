@@ -2,7 +2,7 @@
 
 Phase 7.5.1 defines the Testnet and Devnet layouts. Phase 7.5.2 adds public
 withdrawal proposal uploads. Phase 7.5.3 adds votes and exclusive reserve
-inputs. Public Gridcoin signing contributions follow in Phase 7.5.4.
+inputs. Phase 7.5.4 adds public Gridcoin signing contributions.
 
 ## Public withdrawal proposals
 
@@ -86,6 +86,33 @@ Gridcoin v2 unsigned inputs and creates one lock per outpoint in wire order.
 Any conflict rolls back the whole transaction. No approval files are needed.
 Binding creates no Gridcoin signatures or broadcasts. Locks remain allocated
 in this phase, including after recovery. Never reuse a locked input.
+
+## Public reserve contributions
+
+After upgrading the program and IDL, each pilot validator uses its own
+attester, payer, fee ceiling and Gridcoin Testnet wallet. Use the addresses
+from public proposal discovery and a fresh private cache path per proposal.
+Run these commands from the repository root on each participating relayer.
+
+```bash
+node scripts/withdrawal-contribute.cjs publish "$SWAP" "$PROPOSAL_PDA" \
+  "$HOME/wgrc-recovery/$PROPOSAL_PDA-$(hostname -s).json"
+node scripts/withdrawal-contribute.cjs verify "$SWAP" "$PROPOSAL_PDA"
+```
+
+The client downloads the sealed transaction, repeats Gridcoin inspection
+and requires a matching finalized binding before calling the signing wallet.
+Each wallet independently signs the original unsigned bytes. Keep the local
+cache until sealing completes. Repeating publish resumes missing chunks
+with the same payer and bytes. Each validator gets one immutable sealed slot.
+
+Solana authenticates the publishing validator and checks the binding, length
+and chunk commitment. Readers independently verify the original transaction
+bytes and one low-S DER SIGHASH_ALL signature per input against the reserve
+key at the validator's pilot inventory index. Verify lists valid and rejected
+publishers and requires two valid slots for success. An incomplete slot adds
+no weight. Two public signatures can enable a third party to spend the inputs.
+Treat the funding as potentially live. Assembly and broadcast follow in 7.5.5.
 
 ## Binary format and addresses
 
